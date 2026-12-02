@@ -1271,7 +1271,9 @@ render();
   // ---- Suggested questions ----
   const SUGGESTIONS = [
     "Berikan ringkasan KPI tahun ini",
+    "Majoriti graduan bekerja di negeri mana?",
     "Program mana paling lemah?",
+    "Berapa ramai kekal di Sarawak?",
     "Trend GE 3 tahun lepas",
     "Bagaimana kadar respons SKPG?",
     "Perbandingan semua program",
@@ -1327,6 +1329,102 @@ render();
     return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   }
 
+  // ---- LOKASI ANSWERS (where graduates work) ----
+  const LOC_SUGGS = ["Majoriti graduan bekerja di negeri mana?", "Berapa ramai kekal di Sarawak?", "Graduan yang bekerja di Kuching", "Graduan di Semenanjung"];
+  const LOC_RE = /lokasi|negeri|daerah|bahagian|tempat kerja|di ?mana|majoriti|kebanyakan|berasal|\basal\b|sarawak|semenanjung|sabah|labuan|luar negara|luar sarawak|singapura|singapore|brunei|kekal|hijrah|merantau|keluar|peta|\bmap\b|where/i;
+
+  function answerLokasi(q, ql) {
+    const place = [...LOKASI].sort((a, b) => b.n.length - a.n.length).find((l) => new RegExp(`\\b${l.n.toLowerCase()}\\b`).test(ql));
+    if (!place && !LOC_RE.test(q)) return null;
+
+    const yM = q.match(/\b(20\d\d)\b/);
+    const year = yM && YEARS.includes(+yM[1]) ? +yM[1] : ui.year;
+    const progM = PROGRAMS.find((p) => new RegExp(`\\b${p.code}\\b`, "i").test(q));
+    const prog = progM ? progM.code : ui.prog;
+    const scopeTxt = `${year}${prog ? " · " + prog : ""}`;
+    const kk = calc(filterRecs(year, prog));
+    const total = kk.bekerja || 0;
+    if (!total) return { html: `Tiada graduan bekerja untuk ${scopeTxt}.`, suggs: LOC_SUGGS };
+
+    const P = (v, t = total) => fmtP(pct(v, t));
+    const regionOf = (rg) => LOKASI.filter((l) => l.r === rg).reduce((a, l) => a + (kk.lokasi[l.n] || 0), 0);
+    const ranked = LOKASI.map((l) => ({ ...l, v: kk.lokasi[l.n] || 0 })).filter((l) => l.v > 0).sort((a, b) => b.v - a.v);
+    const dot = (rg) => `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${REGION_COLOR[rg]};margin-right:6px"></span>`;
+    const askedOrigin = /asal|berasal|dari negeri|pelajar dari|dari mana/i.test(q);
+    const note = `<br><span style="font-size:11.5px;color:var(--muted)">ℹ️ Data lokasi ialah <b>tempat graduan bekerja</b> (data dummy)${askedOrigin ? ", bukan negeri asal pelajar – sistem belum merekod negeri asal" : ""}.</span>`;
+
+    // 1) Specific place
+    if (place) {
+      const v = kk.lokasi[place.n] || 0;
+      const rank = ranked.findIndex((l) => l.n === place.n) + 1;
+      const trendRows = YEARS.map((y) => { const ky = calc(filterRecs(y, prog)); const c = ky.lokasi[place.n] || 0; return `<tr><td>${y}</td><td style="text-align:right;font-weight:700">${fmtN(c)}</td><td style="text-align:right">${fmtP(pct(c, ky.bekerja))}</td></tr>`; }).join("");
+      const byProg = PROGRAMS.map((p) => ({ p, c: filterRecs(year, p.code).filter((r) => r.status === "Bekerja" && r.lokasi === place.n).length }))
+        .filter((x) => x.c > 0).sort((a, b) => b.c - a.c).slice(0, 5);
+      return {
+        html: `${dot(place.r)}<strong>Graduan bekerja di ${place.n}</strong> (${place.r}) · ${scopeTxt}<br>
+               <strong>${fmtN(v)}</strong> graduan — ${P(v)} daripada ${fmtN(total)} graduan bekerja${rank ? ` · kedudukan <strong>#${rank}</strong> daripada ${ranked.length} lokasi` : ""}.<br><br>
+               <strong>Trend ${YEARS[0]}–${YEARS[YEARS.length - 1]}</strong>
+               <table class="ai-ctable"><thead><tr><th>Tahun</th><th style="text-align:right">Graduan</th><th style="text-align:right">% bekerja</th></tr></thead><tbody>${trendRows}</tbody></table>
+               ${!prog && byProg.length ? `<br><strong>Program paling ramai di ${place.n} (${year})</strong><br>${byProg.map((x) => `• <strong>${x.p.code}</strong> – ${fmtN(x.c)} graduan`).join("<br>")}` : ""}${note}`,
+        suggs: ["Majoriti graduan bekerja di negeri mana?", "Berapa ramai kekal di Sarawak?", place.n === "Kuching" ? "Graduan yang bekerja di Miri" : "Graduan yang bekerja di Kuching"],
+      };
+    }
+
+    // 2) Stay in Sarawak vs leave
+    if (/kekal|hijrah|merantau|keluar|luar sarawak|stay/i.test(q)) {
+      const rows = YEARS.map((y) => {
+        const ky = calc(filterRecs(y, prog));
+        const s = LOKASI.filter((l) => l.r === "Sarawak").reduce((a, l) => a + (ky.lokasi[l.n] || 0), 0);
+        return { y, s, out: ky.bekerja - s, t: ky.bekerja };
+      });
+      const cur = rows.find((r) => r.y === year), prev = rows.find((r) => r.y === year - 1);
+      const d = prev && prev.t ? pct(cur.s, cur.t) - pct(prev.s, prev.t) : null;
+      return {
+        html: `<strong>Graduan kekal bekerja di Sarawak</strong> · ${scopeTxt}<br>
+               <strong>${fmtN(cur.s)}</strong> daripada ${fmtN(cur.t)} graduan bekerja (<strong>${P(cur.s, cur.t)}</strong>) kekal di Sarawak;
+               <strong>${fmtN(cur.out)}</strong> (${P(cur.out, cur.t)}) bekerja di luar Sarawak${d != null ? ` — ${d >= 0 ? "naik" : "turun"} ${Math.abs(d).toFixed(1)} mata berbanding ${year - 1}` : ""}.<br><br>
+               <table class="ai-ctable"><thead><tr><th>Tahun</th><th style="text-align:right">Kekal di Sarawak</th><th style="text-align:right">Luar Sarawak</th></tr></thead>
+               <tbody>${rows.filter((r) => r.t).map((r) => `<tr${r.y === year ? ' style="font-weight:700"' : ""}><td>${r.y}</td><td style="text-align:right">${fmtN(r.s)} (${P(r.s, r.t)})</td><td style="text-align:right">${fmtN(r.out)} (${P(r.out, r.t)})</td></tr>`).join("")}</tbody></table>
+               <br>Destinasi utama di luar Sarawak: ${ranked.filter((l) => l.r !== "Sarawak").slice(0, 3).map((l) => `<strong>${l.n}</strong> (${fmtN(l.v)})`).join(", ") || "—"}.${note}`,
+        suggs: ["Graduan di Semenanjung", "Majoriti graduan bekerja di negeri mana?", "Graduan bekerja di luar negara"],
+      };
+    }
+
+    // 3) A region (Semenanjung / Sabah & Labuan / Luar Negara / Sarawak)
+    const region = /semenanjung|peninsular/i.test(q) ? "Semenanjung"
+      : /luar negara|overseas|singapura|singapore|brunei/i.test(q) ? "Luar Negara"
+      : /sabah|labuan/i.test(q) ? "Sabah & Labuan"
+      : /sarawak|bahagian|daerah/i.test(q) ? "Sarawak" : null;
+    if (region) {
+      const rv = regionOf(region);
+      const list = ranked.filter((l) => l.r === region);
+      return {
+        html: `${dot(region)}<strong>Graduan bekerja di ${region}</strong> · ${scopeTxt}<br>
+               <strong>${fmtN(rv)}</strong> graduan — ${P(rv)} daripada ${fmtN(total)} graduan bekerja.<br><br>
+               <table class="ai-ctable"><thead><tr><th>${region === "Sarawak" ? "Bahagian" : "Lokasi"}</th><th style="text-align:right">Graduan</th><th style="text-align:right">% dalam ${region === "Luar Negara" ? "kumpulan" : region}</th></tr></thead>
+               <tbody>${list.map((l) => `<tr><td>${l.n}</td><td style="text-align:right;font-weight:700">${fmtN(l.v)}</td><td style="text-align:right">${P(l.v, rv)}</td></tr>`).join("") || `<tr><td colspan="3">Tiada graduan</td></tr>`}</tbody></table>${note}`,
+        suggs: ["Berapa ramai kekal di Sarawak?", "Majoriti graduan bekerja di negeri mana?", list[0] ? `Graduan yang bekerja di ${list[0].n}` : "Graduan yang bekerja di Kuching"],
+      };
+    }
+
+    // 4) Majority / general overview
+    const regs = REGIONS.map((rg) => ({ rg, v: regionOf(rg) })).sort((a, b) => b.v - a.v);
+    const top = ranked[0];
+    const states = {}; // Sarawak divisions grouped as one state for "negeri" questions
+    ranked.forEach((l) => { const key = l.r === "Sarawak" ? "Sarawak" : l.n; states[key] = (states[key] || 0) + l.v; });
+    const topStates = Object.entries(states).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return {
+      html: `<strong>Lokasi pekerjaan graduan</strong> · ${scopeTxt}<br>
+             Majoriti graduan bekerja di <strong>${regs[0].rg}</strong> — ${fmtN(regs[0].v)} daripada ${fmtN(total)} (<strong>${P(regs[0].v)}</strong>).<br>
+             Lokasi paling ramai: <strong>${top.n}</strong>${top.r === "Sarawak" ? ", Sarawak" : ""} (${fmtN(top.v)} graduan, ${P(top.v)}).<br><br>
+             <strong>Mengikut negeri</strong>
+             <table class="ai-ctable"><thead><tr><th>Negeri / negara</th><th style="text-align:right">Graduan</th><th style="text-align:right">%</th></tr></thead>
+             <tbody>${topStates.map(([n, v]) => `<tr><td>${n}</td><td style="text-align:right;font-weight:700">${fmtN(v)}</td><td style="text-align:right">${P(v)}</td></tr>`).join("")}</tbody></table>
+             <br><strong>Mengikut rantau</strong><br>${regs.map((x) => `${dot(x.rg)}${x.rg}: <strong>${fmtN(x.v)}</strong> (${P(x.v)})`).join("<br>")}${note}`,
+      suggs: ["Berapa ramai kekal di Sarawak?", `Graduan yang bekerja di ${top.n}`, "Graduan di Semenanjung", prog ? "Majoriti graduan bekerja di negeri mana?" : "Majoriti graduan DKM bekerja di mana?"],
+    };
+  }
+
   // ---- ANSWER ENGINE ----
   function answerQuestion(q) {
     const ql = q.toLowerCase();
@@ -1377,6 +1475,10 @@ render();
         }).join("")}</tbody>
       </table>`;
     }
+
+    // ---- INTENT: lokasi pekerjaan / negeri ----
+    const locAns = answerLokasi(q, ql);
+    if (locAns) return locAns;
 
     // ---- INTENT: summary / ringkasan ----
     if (/ringkasan|summary|keseluruhan|overview|semua kpi|status kpi|kpi sekarang|prestasi/i.test(q)) {
@@ -1439,7 +1541,7 @@ render();
     }
 
     // ---- INTENT: program comparison ----
-    if (/program|jabatan|perbandingan program|comparison|compare/i.test(q)) {
+    if (/program|jabatan|perbandingan program|comparison|compare/i.test(q) && !/lemah|teruk|rendah|terendah|worst|baik|terbaik|best|tertinggi|cemerlang|top/i.test(q)) {
       const perProg = PROGRAMS.map(p => ({
         p,
         k: calc(filterRecs(ui.year, p.code))
@@ -1700,6 +1802,8 @@ render();
                • "Ringkasan KPI tahun ini"<br>• "Bagaimana kadar GE?"<br>• "Status GM 2026"<br><br>
                📈 <strong>Trend & Perbandingan</strong><br>
                • "Trend GE 3 tahun lepas"<br>• "Perbandingan semua program"<br><br>
+               📍 <strong>Lokasi Pekerjaan</strong><br>
+               • "Majoriti graduan bekerja di negeri mana?"<br>• "Berapa ramai kekal di Sarawak?"<br>• "Graduan yang bekerja di Miri"<br><br>
                🔍 <strong>Pecahan Data</strong><br>
                • "Pecahkan data mengikut sektor"<br>• "Siapa graduan bergaji > RM2,000?"<br><br>
                💡 <strong>Cadangan & Analisis</strong><br>
@@ -1714,6 +1818,7 @@ render();
              • "Ringkasan KPI tahun ini"<br>
              • "Program mana paling lemah?"<br>
              • "Trend GE 3 tahun lepas"<br>
+             • "Majoriti graduan bekerja di negeri mana?"<br>
              • "Pecahkan data mengikut sektor"<br><br>
              Atau klik salah satu soalan di bawah:`,
       suggs: SUGGESTIONS.slice(0, 5)
