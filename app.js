@@ -1329,6 +1329,327 @@ render();
     return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   }
 
+  // =====================================================================
+  //  SMART QUERY ENGINE – reads year / program / gender / status / sector /
+  //  salary / location / KPI from the question and answers it directly.
+  // =====================================================================
+  const PROG_ALIAS = {
+    DAT: ["akauntansi", "perakaunan"], DPM: ["pengajian perniagaan", "perniagaan"], DSK: ["kesetiausahaan", "setiausaha"],
+    DKA: ["kejuruteraan awam", "sivil"], DEE: ["elektrik"], DTK: ["komunikasi"], DKM: ["mekanikal"], DDT: ["teknologi maklumat", "teknologi digital"],
+  };
+  const DIM_LABEL = { program: "Program", negeri: "Negeri", lokasi: "Lokasi", sektor: "Sektor", gaji: "Julat gaji", jantina: "Jantina", tahun: "Tahun", status: "Status" };
+  const SMART_SUGGS = ["Program mana GE tertinggi?", "Berapa ramai graduan perempuan bekerja di sektor kerajaan?", "Bandingkan DKM dan DPM", "GM 2025 vs 2026"];
+  const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+  const pctTxt = (a, b) => fmtP(pct(a, b));
+
+  function parseQuery(q) {
+    const ql = q.toLowerCase();
+    const P = { ql };
+    P.years = [...new Set((q.match(/\b20\d\d\b/g) || []).map(Number))].filter((y) => YEARS.includes(y));
+    P.badYear = (q.match(/\b20\d\d\b/g) || []).map(Number).find((y) => !YEARS.includes(y)) || null;
+    if (!P.years.length && /tahun lepas|tahun lalu|last year/.test(ql)) P.years = [ui.year - 1];
+    const progPos = (p) => {
+      const m = ql.search(new RegExp(`\\b${p.code.toLowerCase()}\\b`));
+      const al = (PROG_ALIAS[p.code] || []).map((a) => ql.indexOf(a)).filter((i) => i >= 0);
+      return Math.min(...[m, ...al].filter((i) => i >= 0), Infinity);
+    };
+    P.progs = PROGRAMS.filter((p) => progPos(p) < Infinity).sort((a, b) => progPos(a) - progPos(b)); // keep the user's order
+    P.gender = /perempuan|wanita|female/.test(ql) ? "P" : /lelaki|\bmale\b/.test(ql) ? "L" : null;
+    P.status = /belum bekerja|tidak bekerja|tak bekerja|menganggur|unemploy/.test(ql) ? "Belum Bekerja"
+      : /lanjut|sambung belajar|sambung pengajian|further stud/.test(ql) ? "Melanjutkan Pengajian"
+      : /tingkat(kan)? kemahiran|kemahiran/.test(ql) ? "Meningkatkan Kemahiran"
+      : /menunggu/.test(ql) ? "Menunggu Penempatan"
+      : /tidak menjawab|tak menjawab|tidak respon|tak jawab/.test(ql) ? "_tiada"
+      : /bekerja|\bkerja\b|employed/.test(ql) ? "Bekerja" : null;
+    P.sektor = /swasta|private/.test(ql) ? "Swasta" : /kerajaan|sektor awam|government/.test(ql) ? "Kerajaan" : /\bglc\b/.test(ql) ? "GLC" : /bekerja sendiri|usahawan|self.?employ/.test(ql) ? "Bekerja Sendiri" : null;
+    const over = "(>|lebih|melebihi|atas|above)\\s*(dari(pada)?\\s*)?(rm\\s*)?";
+    P.gaji = new RegExp(over + "3[,.]?000").test(ql) ? [GAJI[3]]
+      : new RegExp(over + "2[,.]?000").test(ql) || /gaji tinggi/.test(ql) ? [GAJI[2], GAJI[3]]
+      : /(<|bawah|kurang|below)\s*(dari(pada)?\s*)?(rm\s*)?1[,.]?500|gaji rendah/.test(ql) ? [GAJI[0]] : null;
+    P.sepadan = /tidak sepadan|tak sepadan|luar bidang/.test(ql) ? "Tidak" : /sepadan|dalam bidang|ikut bidang/.test(ql) && !/kadar sepadan|kpi sepadan/.test(ql) ? "Ya" : null;
+    P.tempoh = /(dalam|≤|<=?)\s*6 bulan|cepat dapat kerja/.test(ql) ? "≤ 6 bulan" : /(lebih|melebihi|>)\s*(dari(pada)?\s*)?6 bulan|lambat dapat kerja/.test(ql) ? "> 6 bulan" : null;
+    P.place = [...LOKASI].sort((a, b) => b.n.length - a.n.length).find((l) => new RegExp(`\\b${l.n.toLowerCase()}\\b`).test(ql)) || null;
+    P.region = P.place ? null : /semenanjung/.test(ql) ? "Semenanjung" : /luar negara|overseas/.test(ql) ? "Luar Negara" : /\bsabah\b|labuan/.test(ql) ? "Sabah & Labuan" : /\bsarawak\b/.test(ql) ? "Sarawak" : null;
+    P.kpi = /\bge\b|kadar bekerja|employment rate/.test(ql) ? "ge"
+      : /\bgm\b|kebolehpasaran|marketab/.test(ql) ? "gm"
+      : /kadar respons|respons|response rate/.test(ql) ? "resp"
+      : /kadar sepadan|kpi sepadan/.test(ql) ? "sepadan"
+      : /kpi gaji/.test(ql) ? "gaji" : /kpi tempoh/.test(ql) ? "tempoh" : null;
+    P.cgpa = /cgpa|pngk/.test(ql);
+    P.count = /berapa|bilangan|jumlah|ramai|how many|number of/.test(ql);
+    P.pct = /peratus|percent|%|nisbah/.test(ql);
+    P.rank = /paling|tertinggi|terendah|teratas|majoriti|kebanyakan|terbanyak|terbesar|terkecil|ranking|kedudukan|\btop\b|highest|lowest|\bmost\b|terbaik|terlemah/.test(ql);
+    P.asc = /terendah|paling rendah|paling sikit|paling sedikit|paling kurang|terkecil|terlemah|paling lemah|lowest|least/.test(ql);
+    P.dim = /program|kursus|jabatan/.test(ql) && !P.progs.length ? "program"
+      : /bahagian|daerah|bandar/.test(ql) ? "lokasi"
+      : /negeri|lokasi|tempat kerja|di ?mana|where/.test(ql) && !P.place ? "negeri"
+      : /sektor|industri/.test(ql) && !P.sektor ? "sektor"
+      : /gaji/.test(ql) && !P.gaji && !P.kpi ? "gaji"
+      : /jantina|gender/.test(ql) ? "jantina"
+      : /tahun mana|kohort mana|tahun apa|which year/.test(ql) ? "tahun"
+      : /status/.test(ql) ? "status" : null;
+    P.extra = !!(P.gender || (P.status && P.status !== "Bekerja") || P.sektor || P.gaji || P.sepadan || P.tempoh);
+    return P;
+  }
+
+  // records for a year (null = all years) / program, with the gender filter applied
+  function baseRecs(P, year, prog) {
+    return db.records.filter((r) => (year == null || r.tahun === year) && (!prog || r.program === prog) && (!P.gender || r.jantina === P.gender));
+  }
+  const needsEmployed = (P) => !!(P.sektor || P.gaji || P.sepadan || P.tempoh || P.place || P.region);
+  const hasOutcome = (P) => !!(P.status || needsEmployed(P));
+  function outcomePred(P, skipDim = null, forceEmp = false) {
+    const status = skipDim === "status" ? null : (P.status || (forceEmp || needsEmployed(P) ? "Bekerja" : null));
+    const skipLoc = skipDim === "lokasi" || skipDim === "negeri";
+    return (r) => {
+      if (status === "_tiada") return !r.responded;
+      if (status && r.status !== status) return false;
+      if (P.sektor && skipDim !== "sektor" && r.sektor !== P.sektor) return false;
+      if (P.gaji && skipDim !== "gaji" && !P.gaji.includes(r.gaji)) return false;
+      if (P.sepadan && r.sepadan !== P.sepadan) return false;
+      if (P.tempoh && r.tempoh !== P.tempoh) return false;
+      if (P.place && !skipLoc && r.lokasi !== P.place.n) return false;
+      if (P.region && !skipLoc && (lokasiInfo(r.lokasi) || {}).r !== P.region) return false;
+      return true;
+    };
+  }
+  function describe(P, year, prog, skipDim = null) {
+    const bits = [P.gender === "P" ? "graduan perempuan" : P.gender === "L" ? "graduan lelaki" : "graduan"];
+    if (prog) bits.push(prog);
+    if (year != null) bits.push(String(year));
+    const st = skipDim === "status" ? null : (P.status || (needsEmployed(P) || ["negeri", "lokasi", "sektor", "gaji"].includes(skipDim) ? "Bekerja" : null));
+    if (st === "_tiada") bits.push("tidak menjawab SKPG"); else if (st) bits.push(st.toLowerCase());
+    if (P.sektor && skipDim !== "sektor") bits.push("sektor " + P.sektor);
+    if (P.gaji && skipDim !== "gaji") bits.push("gaji " + (P.gaji.length === 2 ? "> RM2,000" : P.gaji[0]));
+    if (P.sepadan) bits.push(P.sepadan === "Ya" ? "kerja sepadan bidang" : "kerja tidak sepadan bidang");
+    if (P.tempoh) bits.push("dapat kerja " + P.tempoh);
+    if (P.place && skipDim !== "lokasi" && skipDim !== "negeri") bits.push("di " + P.place.n);
+    if (P.region && skipDim !== "lokasi" && skipDim !== "negeri") bits.push("di " + P.region);
+    return bits.join(" · ");
+  }
+  const interp = (txt) => `<div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--muted)">🔎 Difahami sebagai: ${txt}</div>`;
+  const deltaTxt = (a, b, unit = " mata") => (a == null || b == null) ? "" :
+    `<span style="color:${a - b >= 0 ? "var(--good)" : "var(--bad)"};font-weight:700">${a - b >= 0 ? "▲ naik" : "▼ turun"} ${Math.abs(a - b).toFixed(1)}${unit}</span>`;
+  const stTxt = (v, t) => v == null ? "tiada data" : v >= t ? "✓ <b>mencapai sasaran</b>" : v >= t - 5 ? "≈ <b>hampir mencapai sasaran</b>" : "✗ <b>tidak mencapai sasaran</b>";
+
+  // ---- count / percentage ----
+  function countAnswer(P, year, prog) {
+    const base = baseRecs(P, year, prog);
+    const desc = describe(P, year, prog);
+    if (!base.length) return { html: `Tiada rekod untuk ${desc}.${interp(desc)}`, suggs: SMART_SUGGS };
+    if (!hasOutcome(P)) {
+      const k = calc(base);
+      const all = db.records.filter((r) => r.tahun === year && (!prog || r.program === prog)).length;
+      const lead = P.pct && P.gender
+        ? `<b>${pctTxt(base.length, all)}</b> graduan ${prog ? prog + " " : ""}${year} ialah ${P.gender === "P" ? "perempuan" : "lelaki"} — ${fmtN(base.length)} daripada ${fmtN(all)} orang.`
+        : `Terdapat <b>${fmtN(base.length)} ${desc.replace(/ · /g, " ")}</b>.`;
+      return {
+        html: `${lead}<br><br>• Menjawab SKPG: <b>${fmtN(k.responden)}</b> (${fmtP(k.resp)})<br>• Bekerja: <b>${fmtN(k.bekerja)}</b><br>• Belum bekerja: <b>${fmtN(k.status["Belum Bekerja"])}</b><br>• Melanjutkan pengajian: <b>${fmtN(k.status["Melanjutkan Pengajian"])}</b>${interp(desc)}`,
+        suggs: ["Berapa peratus graduan perempuan?", "Program mana paling ramai graduan bekerja?", "Ringkasan KPI tahun ini"],
+      };
+    }
+    const pred = outcomePred(P);
+    const matched = base.filter(pred);
+    const n = matched.length;
+    const resp = base.filter((r) => r.responded).length;
+    const emp = base.filter((r) => r.status === "Bekerja").length;
+    const useEmp = needsEmployed(P) && P.status !== "_tiada";
+    const denom = P.status === "_tiada" ? base.length : useEmp ? emp : resp;
+    const denomLbl = P.status === "_tiada" ? "graduan" : useEmp ? "graduan bekerja" : "responden SKPG";
+    const prevBase = YEARS.includes(year - 1) ? baseRecs(P, year - 1, prog) : [];
+    const prevN = prevBase.filter(pred).length;
+    const prevDen = P.status === "_tiada" ? prevBase.length : useEmp ? prevBase.filter((r) => r.status === "Bekerja").length : prevBase.filter((r) => r.responded).length;
+    const lead = P.pct
+      ? `<b>${pctTxt(n, denom)}</b> daripada ${denomLbl} — iaitu <b>${fmtN(n)}</b> daripada ${fmtN(denom)} orang.`
+      : `<b>${fmtN(n)} orang</b> — ${pctTxt(n, denom)} daripada ${fmtN(denom)} ${denomLbl}.`;
+    let byProg = "";
+    if (!prog && n) {
+      const m = {}; matched.forEach((r) => (m[r.program] = (m[r.program] || 0) + 1));
+      const top = Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      byProg = `<br><br><b>Mengikut program</b><table class="ai-ctable"><thead><tr><th>Program</th><th style="text-align:right">Bilangan</th></tr></thead><tbody>${top.map(([c, v]) => `<tr><td>${c}</td><td style="text-align:right;font-weight:700">${fmtN(v)}</td></tr>`).join("")}</tbody></table>`;
+    }
+    return {
+      html: `${lead}${prevDen ? `<br>Berbanding ${year - 1}: ${fmtN(prevN)} (${pctTxt(prevN, prevDen)}) ${deltaTxt(pct(n, denom), pct(prevN, prevDen))}` : ""}${byProg}${interp(desc)}`,
+      suggs: ["Program mana paling ramai graduan bekerja?", "Sektor mana paling ramai?", "Majoriti graduan bekerja di negeri mana?"],
+    };
+  }
+
+  // ---- KPI value ----
+  function kpiAnswer(P, year, prog) {
+    const def = KPI_DEF.find((d) => d.key === P.kpi);
+    const t = db.targets[P.kpi];
+    const k = calc(baseRecs(P, year, prog));
+    const v = kpiVal(k, P.kpi);
+    const kp = YEARS.includes(year - 1) ? calc(baseRecs(P, year - 1, prog)) : null;
+    const pv = kp && kp.graduan ? kpiVal(kp, P.kpi) : null;
+    const desc = describe({ ...P, status: null, sektor: null, gaji: null, sepadan: null, tempoh: null, place: null, region: null }, year, prog);
+    const parts = { ge: `${fmtN(k.bekerja)} bekerja ÷ ${fmtN(k.tenagaBuruh)} (bekerja + belum bekerja)`, gm: `${fmtN(k.boleh)} berstatus positif ÷ ${fmtN(k.responden)} responden`, resp: `${fmtN(k.responden)} responden ÷ ${fmtN(k.graduan)} graduan` };
+    let others = "";
+    if (!prog) {
+      const rows = PROGRAMS.map((p) => ({ p: p.code, v: kpiVal(calc(baseRecs(P, year, p.code)), P.kpi) })).filter((x) => x.v != null).sort((a, b) => b.v - a.v);
+      if (rows.length) others = `<br>Tertinggi: <b>${rows[0].p}</b> (${fmtP(rows[0].v)}) · Terendah: <b>${rows[rows.length - 1].p}</b> (${fmtP(rows[rows.length - 1].v)})`;
+    }
+    return {
+      html: `${def.icon} <b>${def.name}</b> bagi ${desc.replace(/ · /g, " ")} ialah <b>${fmtP(v)}</b> — ${stTxt(v, t)} (sasaran ${t}%).
+             ${pv != null ? `<br>Berbanding ${year - 1} (${fmtP(pv)}): ${deltaTxt(v, pv)}` : ""}
+             ${parts[P.kpi] ? `<br><span style="color:var(--muted);font-size:12px">Kiraan: ${parts[P.kpi]}</span>` : ""}${others}${interp(desc + " · KPI " + def.name)}`,
+      suggs: [`Program mana ${P.kpi.toUpperCase() === "RESP" ? "respons" : P.kpi.toUpperCase()} tertinggi?`, `Trend ${P.kpi === "resp" ? "respons" : P.kpi.toUpperCase()} sepanjang tahun`, `${P.kpi === "resp" ? "Respons" : P.kpi.toUpperCase()} ${year - 1} vs ${year}`],
+    };
+  }
+
+  // ---- ranking ("mana paling ...") ----
+  function rankAnswer(P, year, prog) {
+    const dim = P.dim || "program";
+    const label = (g) => (dim === "program" ? `${g} – ${progName(g)}` : String(g));
+    let rows, valFmt, metric;
+    if ((P.kpi || P.cgpa) && (dim === "program" || dim === "tahun")) {
+      const keys = dim === "program" ? PROGRAMS.map((p) => p.code) : YEARS;
+      const pred = outcomePred(P);
+      rows = keys.map((g) => {
+        const recs = dim === "program" ? baseRecs(P, year, g) : baseRecs(P, g, prog);
+        const v = P.kpi ? kpiVal(calc(recs), P.kpi) : avg(recs.filter(hasOutcome(P) ? pred : () => true).map((r) => +r.cgpa));
+        return { g, v };
+      }).filter((x) => x.v != null);
+      metric = P.kpi ? KPI_DEF.find((d) => d.key === P.kpi).name : "Purata CGPA";
+      valFmt = (x) => (P.kpi ? fmtP(x.v) : x.v.toFixed(2));
+    } else {
+      const forceEmp = ["negeri", "lokasi", "sektor", "gaji"].includes(dim);
+      const pred = outcomePred(P, dim, forceEmp);
+      const pool = dim === "tahun" ? baseRecs(P, null, prog) : baseRecs(P, year, dim === "program" ? "" : prog);
+      const recs = pool.filter(pred);
+      const m = {};
+      recs.forEach((r) => {
+        const key = dim === "program" ? r.program : dim === "lokasi" ? r.lokasi : dim === "negeri" ? ((l) => (l ? (l.r === "Sarawak" ? "Sarawak" : l.n) : ""))(lokasiInfo(r.lokasi))
+          : dim === "sektor" ? r.sektor : dim === "gaji" ? r.gaji : dim === "jantina" ? (r.jantina === "L" ? "Lelaki" : "Perempuan")
+          : dim === "tahun" ? r.tahun : (r.responded ? r.status : "Tidak menjawab");
+        if (key !== "" && key != null) m[key] = (m[key] || 0) + 1;
+      });
+      // rate inside each group (e.g. % of that program's respondents)
+      const groupDen = (g) => {
+        const gp = pool.filter((r) => (dim === "program" ? r.program === g : dim === "tahun" ? r.tahun === +g : dim === "jantina" ? (r.jantina === "L" ? "Lelaki" : "Perempuan") === g : false));
+        return P.status === "_tiada" ? gp.length : needsEmployed(P) ? gp.filter((r) => r.status === "Bekerja").length : gp.filter((r) => r.responded).length;
+      };
+      const denWord = P.status === "_tiada" ? "graduan" : needsEmployed(P) ? "graduan bekerja" : "responden";
+      const withRate = ["program", "tahun", "jantina"].includes(dim) && hasOutcome(P);
+      rows = Object.entries(m).map(([g, v]) => ({ g, v, share: pct(v, recs.length), rate: withRate ? pct(v, groupDen(g)) : null }));
+      if (P.pct && withRate) rows.forEach((x) => { x.n = x.v; x.v = x.rate; });
+      metric = P.pct && withRate ? "% dalam kumpulan" : "Bilangan graduan";
+      const grpWord = (g) => `${denWord} ${dim === "jantina" ? String(g).toLowerCase() : g}`;
+      valFmt = (x) => (P.pct && withRate ? `${fmtP(x.v)} <span style="color:var(--muted)">(${fmtN(x.n)} orang)</span>`
+        : x.rate != null ? `${fmtN(x.v)} orang <span style="color:var(--muted)">(${fmtP(x.rate)} daripada ${grpWord(x.g)})</span>`
+        : `${fmtN(x.v)} orang <span style="color:var(--muted)">(${fmtP(x.share)})</span>`);
+    }
+    const desc = describe(P, dim === "tahun" ? null : year, dim === "program" ? "" : prog, dim);
+    if (!rows.length) return { html: `Tiada data untuk ${desc}.${interp(desc)}`, suggs: SMART_SUGGS };
+    rows.sort((a, b) => (P.asc ? a.v - b.v : b.v - a.v));
+    const word = metric === "Bilangan graduan" ? (P.asc ? "paling sedikit" : "paling ramai") : (P.asc ? "paling rendah" : "paling tinggi");
+    const next = rows.slice(1, 3).map((x) => `${dim === "program" ? x.g : label(x.g)} (${valFmt(x).replace(/<[^>]+>/g, "")})`).join(" dan ");
+    return {
+      html: `<b>${label(rows[0].g)}</b> ${word} — ${valFmt(rows[0])}.${next ? `<br>Diikuti ${next}.` : ""}<br><br>
+             <table class="ai-ctable"><thead><tr><th>#</th><th>${DIM_LABEL[dim]}</th><th style="text-align:right">${metric}</th></tr></thead>
+             <tbody>${rows.slice(0, 8).map((x, i) => `<tr><td>${i + 1}</td><td>${dim === "program" ? `<b>${x.g}</b>` : label(x.g)}</td><td style="text-align:right">${valFmt(x)}</td></tr>`).join("")}</tbody></table>${interp(`${desc} · disusun ikut ${metric.toLowerCase()} (${P.asc ? "terendah dahulu" : "tertinggi dahulu"}) · mengikut ${DIM_LABEL[dim].toLowerCase()}`)}`,
+      suggs: dim === "program" ? [`Bandingkan ${rows[0].g} dan ${rows[rows.length - 1].g}`, `${P.kpi ? P.kpi.toUpperCase() : "GM"} ${rows[0].g}`, "Sektor mana paling ramai?"] : ["Program mana paling ramai graduan bekerja?", "Majoriti graduan bekerja di negeri mana?", "Berapa ramai kekal di Sarawak?"],
+    };
+  }
+
+  // ---- comparison (two years or two programs) ----
+  function compareAnswer(P, year, prog) {
+    let A, B, ctx;
+    if (P.progs.length >= 2) {
+      const [p1, p2] = P.progs;
+      A = { label: p1.code, recs: baseRecs(P, year, p1.code) }; B = { label: p2.code, recs: baseRecs(P, year, p2.code) };
+      ctx = `${p1.code} vs ${p2.code} · ${year}`;
+    } else {
+      const ys = P.years.length >= 2 ? [...P.years].sort((a, b) => a - b).slice(0, 2) : [year - 1, year];
+      if (!YEARS.includes(ys[0])) return { html: `Tiada data untuk ${ys[0]}. Data tersedia ${YEARS[0]}–${YEARS[YEARS.length - 1]}.`, suggs: SMART_SUGGS };
+      A = { label: String(ys[0]), recs: baseRecs(P, ys[0], prog) }; B = { label: String(ys[1]), recs: baseRecs(P, ys[1], prog) };
+      ctx = `${ys[0]} vs ${ys[1]}${prog ? " · " + prog : ""}`;
+    }
+    const kA = calc(A.recs), kB = calc(B.recs);
+    const sar = (k) => pct(LOKASI.filter((l) => l.r === "Sarawak").reduce((a, l) => a + (k.lokasi[l.n] || 0), 0), k.bekerja);
+    const rows = [
+      ["Graduan", kA.graduan, kB.graduan, "n"], ["Responden", kA.responden, kB.responden, "n"], ["Bekerja", kA.bekerja, kB.bekerja, "n"],
+      ...KPI_DEF.map((d) => [d.name, kpiVal(kA, d.key), kpiVal(kB, d.key), "p", d.key]),
+      ["% kekal di Sarawak", sar(kA), sar(kB), "p"], ["Purata CGPA", avg(A.recs.map((r) => +r.cgpa)), avg(B.recs.map((r) => +r.cgpa)), "c"],
+    ];
+    const f = (v, t) => (v == null ? "—" : t === "n" ? fmtN(v) : t === "p" ? fmtP(v) : v.toFixed(2));
+    const focus = P.kpi || "gm";
+    const fd = KPI_DEF.find((d) => d.key === focus);
+    const fa = kpiVal(kA, focus), fb = kpiVal(kB, focus);
+    const bIsBetter = (fb ?? 0) >= (fa ?? 0);
+    const [W, L, kW, kL, fw, fl] = bIsBetter ? [B, A, kB, kA, fb, fa] : [A, B, kA, kB, fa, fb];
+    const lead = P.progs.length >= 2
+      ? `${fd.icon} <b>${fd.name}</b>: <b>${W.label}</b> lebih tinggi — ${fmtP(fw)} berbanding ${L.label} ${fmtP(fl)} (beza ${Math.abs(fw - fl).toFixed(1)} mata).`
+      : `${fd.icon} <b>${fd.name}</b> ${fb >= fa ? "naik" : "turun"} daripada ${fmtP(fa)} (${A.label}) kepada <b>${fmtP(fb)}</b> (${B.label}) — ${deltaTxt(fb, fa)}.`;
+    const winsOf = (k1, k2) => KPI_DEF.filter((d) => (kpiVal(k1, d.key) ?? 0) > (kpiVal(k2, d.key) ?? 0)).length;
+    const summary = P.progs.length >= 2
+      ? `${W.label} lebih baik dalam <b>${winsOf(kW, kL)}/${KPI_DEF.length}</b> KPI.`
+      : `${B.label} lebih baik daripada ${A.label} dalam <b>${winsOf(kB, kA)}/${KPI_DEF.length}</b> KPI.`;
+    return {
+      html: `${lead}<br>${summary}<br><br>
+             <table class="ai-ctable"><thead><tr><th>Ukuran</th><th style="text-align:right">${A.label}</th><th style="text-align:right">${B.label}</th><th style="text-align:right">Beza</th></tr></thead>
+             <tbody>${rows.map(([n, a, b, t, key]) => { const d = a != null && b != null ? b - a : null; return `<tr${key === focus ? ' style="font-weight:700"' : ""}><td>${n}</td><td style="text-align:right">${f(a, t)}</td><td style="text-align:right">${f(b, t)}</td><td style="text-align:right;color:${d == null || d === 0 ? "var(--muted)" : d > 0 ? "var(--good)" : "var(--bad)"}">${d == null ? "—" : (d > 0 ? "+" : "") + (t === "n" ? fmtN(d) : t === "c" ? d.toFixed(2) : d.toFixed(1))}</td></tr>`; }).join("")}</tbody></table>${interp(ctx + (P.gender ? ` · ${P.gender === "P" ? "perempuan" : "lelaki"} sahaja` : ""))}`,
+      suggs: ["Program mana GE tertinggi?", "Ringkasan KPI tahun ini", "Cadangan tindakan strategik"],
+    };
+  }
+
+  // ---- CGPA ----
+  function cgpaAnswer(P, year, prog) {
+    const base = baseRecs(P, year, prog);
+    const recs = hasOutcome(P) ? base.filter(outcomePred(P)) : base;
+    const desc = describe(P, year, prog);
+    if (!recs.length) return { html: `Tiada rekod untuk ${desc}.${interp(desc)}`, suggs: SMART_SUGGS };
+    const a = avg(recs.map((r) => +r.cgpa));
+    const hi = recs.filter((r) => +r.cgpa >= 3.5).length;
+    const emp = base.filter((r) => r.status === "Bekerja"), notEmp = base.filter((r) => r.status === "Belum Bekerja");
+    return {
+      html: `Purata CGPA ${desc.replace(/ · /g, " ")} ialah <b>${a.toFixed(2)}</b> (${fmtN(recs.length)} orang).<br>
+             • CGPA ≥ 3.50: <b>${fmtN(hi)}</b> (${pctTxt(hi, recs.length)})<br>
+             ${!hasOutcome(P) && emp.length && notEmp.length ? `• Purata graduan bekerja: <b>${avg(emp.map((r) => +r.cgpa)).toFixed(2)}</b> · belum bekerja: <b>${avg(notEmp.map((r) => +r.cgpa)).toFixed(2)}</b>` : ""}${interp(desc + " · purata CGPA")}`,
+      suggs: ["Program mana CGPA tertinggi?", "Ringkasan KPI tahun ini"],
+    };
+  }
+
+  // ---- salary distribution (respects program / year / gender / sector) ----
+  function gajiAnswer(P, year, prog) {
+    const emp = baseRecs(P, year, prog).filter(outcomePred(P, "gaji", true));
+    const desc = describe(P, year, prog, "gaji");
+    if (!emp.length) return { html: `Tiada graduan bekerja untuk ${desc}.${interp(desc)}`, suggs: SMART_SUGGS };
+    const hi = emp.filter((r) => r.gaji === GAJI[2] || r.gaji === GAJI[3]).length;
+    const v = pct(hi, emp.length), t = db.targets.gaji;
+    const top = GAJI.map((g) => ({ g, n: emp.filter((r) => r.gaji === g).length })).sort((a, b) => b.n - a.n)[0];
+    return {
+      html: `💰 <b>${fmtP(v)}</b> daripada ${fmtN(emp.length)} ${desc.replace(/ · /g, " ")} bergaji <b>melebihi RM2,000</b> — ${stTxt(v, t)} (sasaran ${t}%).<br>Julat paling biasa: <b>${top.g}</b> (${fmtN(top.n)} orang).<br><br>
+             <table class="ai-ctable"><thead><tr><th>Julat gaji</th><th style="text-align:right">Bilangan</th><th style="text-align:right">%</th></tr></thead>
+             <tbody>${GAJI.map((g) => { const n = emp.filter((r) => r.gaji === g).length; return `<tr><td>${g}</td><td style="text-align:right;font-weight:700">${fmtN(n)}</td><td style="text-align:right">${pctTxt(n, emp.length)}</td></tr>`; }).join("")}</tbody></table>${interp(desc + " · taburan gaji")}`,
+      suggs: ["Program mana gaji > RM2,000 paling tinggi?", "Berapa ramai gaji lebih RM3000?", "Sektor mana paling ramai?"],
+    };
+  }
+
+  function smartAnswer(q) {
+    const P = parseQuery(q);
+    if (P.badYear && !P.years.length) return { html: `Data hanya tersedia untuk tahun <b>${YEARS[0]}–${YEARS[YEARS.length - 1]}</b>. Tiada data untuk ${P.badYear}.`, suggs: SMART_SUGGS };
+    if (/kekal|hijrah|merantau|keluar sarawak|trend|cadangan|ringkasan/.test(P.ql)) return null;
+    const year = P.years[0] ?? ui.year;
+    const prog = P.progs.length === 1 ? P.progs[0].code : P.progs.length ? "" : ui.prog;
+    if (P.years.length >= 2 || P.progs.length >= 2 || /\bvs\b|berbanding (tahun|dengan)|bandingkan|banding dengan/.test(P.ql)) {
+      if (P.years.length >= 2 || P.progs.length >= 2 || P.kpi || P.progs.length === 1 || /tahun lepas|tahun lalu/.test(P.ql)) return compareAnswer(P, year, prog);
+    }
+    if (P.rank) {
+      if (P.dim === "negeri" && !P.extra && !P.kpi && !P.cgpa) return null;                         // location intent handles this
+      if (P.dim === "program" && !P.kpi && !P.cgpa && !P.count && !P.pct && !P.extra && !P.place && !P.region && P.status !== "Bekerja") return null; // weakest/best program intent
+      if (!P.dim && !P.kpi && !P.cgpa) return null;
+      return rankAnswer(P, year, prog);
+    }
+    if (P.cgpa) return cgpaAnswer(P, year, prog);
+    if (P.dim === "gaji" && !P.count && !P.pct) return gajiAnswer(P, year, prog);
+    if ((P.count || P.pct) && (hasOutcome(P) || P.gender)) return countAnswer(P, year, prog);
+    if (P.extra && (P.place || P.region)) return countAnswer(P, year, prog);
+    if (P.kpi) return kpiAnswer(P, year, prog);
+    if (P.count && (P.years.length || P.progs.length)) return countAnswer(P, year, prog);
+    return null;
+  }
+
   // ---- LOKASI ANSWERS (where graduates work) ----
   const LOC_SUGGS = ["Majoriti graduan bekerja di negeri mana?", "Berapa ramai kekal di Sarawak?", "Graduan yang bekerja di Kuching", "Graduan di Semenanjung"];
   const LOC_RE = /lokasi|negeri|daerah|bahagian|tempat kerja|di ?mana|majoriti|kebanyakan|berasal|\basal\b|sarawak|semenanjung|sabah|labuan|luar negara|luar sarawak|singapura|singapore|brunei|kekal|hijrah|merantau|keluar|peta|\bmap\b|where/i;
@@ -1474,6 +1795,22 @@ render();
           </tr>`;
         }).join("")}</tbody>
       </table>`;
+    }
+
+    // ---- INTENT: greeting / thanks ----
+    if (/^\s*(hi|hai|hello|helo|hey|salam|assalamualaikum|selamat (pagi|petang|tengah hari|malam))\b[\s!.?]*$/i.test(q)) {
+      return { html: `Hai! 👋 Saya boleh jawab soalan tentang data SKPG, contohnya bilangan graduan, KPI, ranking program, perbandingan tahun dan lokasi kerja. Cuba tanya dengan spesifik — tahun, program, jantina, sektor atau gaji.`, suggs: SMART_SUGGS };
+    }
+    if (/^\s*(terima kasih|thanks?|thank you|tq|ok|okay|baik)\b[\s!.]*$/i.test(q)) {
+      return { html: `Sama-sama! 😊 Ada soalan lain tentang KPI SKPG?`, suggs: SMART_SUGGS };
+    }
+
+    // ---- SMART ENGINE: specific questions get a direct answer ----
+    try {
+      const smart = smartAnswer(q);
+      if (smart) return smart;
+    } catch (err) {
+      console.error("smartAnswer error", err);
     }
 
     // ---- INTENT: lokasi pekerjaan / negeri ----
