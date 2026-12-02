@@ -337,7 +337,7 @@ function hbars(items, target) {
 }
 
 function lineChart(series, labels, minY = 50) {
-  const W = 600, H = 230, L = 40, R = 16, T = 14, B = 28;
+  const W = 600, H = 270, L = 40, R = 16, T = 14, B = 28;
   const x = (i) => L + (i * (W - L - R)) / (labels.length - 1);
   const y = (v) => T + ((100 - v) * (H - T - B)) / (100 - minY);
   const grid = [minY, minY + (100 - minY) / 2, 100].map((g) =>
@@ -413,7 +413,7 @@ function donutChart(parts, total) {
     off += len;
     return s;
   }).join("");
-  return `<svg width="140" height="140" viewBox="0 0 140 140" style="flex:none" role="img" aria-label="Status pekerjaan">
+  return `<svg class="donut-svg" viewBox="0 0 140 140" role="img" aria-label="Status pekerjaan">
     <circle cx="70" cy="70" r="${r}" fill="none" style="stroke:var(--panel-2)" stroke-width="18"/>${segs}
     <text x="70" y="69" text-anchor="middle" style="fill:var(--ink);font-size:20px;font-weight:800">${fmtN(total)}</text>
     <text x="70" y="86" text-anchor="middle" style="fill:var(--muted);font-size:10px">responden</text>
@@ -527,7 +527,7 @@ function vDashboard() {
           { name: "Respons %", color: "var(--c3)", values: trend.map((t) => t.resp), target: T.resp },
         ], YEARS, 55)}
       </section>
-      <section class="panel">
+      <section class="panel donut-panel">
         <h2>Status pekerjaan</h2>
         <p class="sub">Kohort ${ui.year} · ${fmtN(k.responden)} responden</p>
         <div class="donut-row">
