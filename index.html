@@ -9,6 +9,31 @@
 <body>
   <!-- Seluruh sistem dipaparkan oleh app.js -->
   <div id="app"></div>
+
+  <!-- AI Chatbox -->
+  <div id="ai-chat-fab" title="Tanya AI KPI">
+    <span id="ai-chat-fab-icon">💬</span>
+    <span id="ai-chat-unread" class="ai-chat-unread" style="display:none">1</span>
+  </div>
+  <div id="ai-chat-panel" class="ai-chat-panel" aria-label="AI KPI Chatbox">
+    <div class="ai-chat-header">
+      <div class="ai-chat-header-info">
+        <div class="ai-chat-avatar">🤖</div>
+        <div>
+          <div class="ai-chat-title">Pembantu AI KPI</div>
+          <div class="ai-chat-status"><span class="ai-chat-dot"></span>Sedia membantu</div>
+        </div>
+      </div>
+      <button class="ai-chat-close" id="ai-chat-close" title="Tutup">✕</button>
+    </div>
+    <div class="ai-chat-body" id="ai-chat-body"></div>
+    <div class="ai-chat-suggestions" id="ai-chat-suggestions"></div>
+    <form class="ai-chat-input-row" id="ai-chat-form" autocomplete="off">
+      <input type="text" id="ai-chat-input" class="ai-chat-input" placeholder="Tanya sesuatu tentang data KPI…" maxlength="300" />
+      <button type="submit" class="ai-chat-send" title="Hantar">➤</button>
+    </form>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

@@ -19,8 +19,13 @@ Built with plain HTML, CSS and JavaScript – no installation needed.
 Status: **Capai** (≥ target), **Hampir** (within 5 points), **Tidak capai**.
 
 ## Pages
-- **Papan Pemuka (Dashboard)** – 6 KPI tiles with target status and change vs previous year, GM and GE by program
-  (with target line), GE/GM trend 2022–2026, employment status, salary range and employment sector. Filter by year and program.
+- **Papan Pemuka (Dashboard)** – clean light layout:
+  - summary banner (KPIs achieved, headline, KPIs below target) with graduate / respondent / employed counts
+  - 6 KPI cards with value, change vs previous year, 5-year sparkline and target bar
+  - KPI heatmap by program (click a program to filter the whole dashboard) plus auto highlights
+  - GE/GM/response trend 2022–2026, employment status donut, salary range and employment sector
+  - Filter by year and program.
+- **Analisis AI** – rule-based score, insights and recommended actions.
 - **Analisis Program** – employment status × program crosstab with GE/GM per program, all KPIs per program, CSV export.
 - **Data Graduan** – graduate records (dummy): filter, search, add, edit, delete, pagination, CSV export.
   KPIs recalculate automatically from these records.

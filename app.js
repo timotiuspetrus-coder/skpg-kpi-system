@@ -8,7 +8,6 @@
 
 const STORAGE_KEY = "skpg-kpi-system-v1";
 const AUTH_KEY    = "skpg-auth-session";
-const THEME_KEY   = "skpg-theme";
 
 // ---------------------------------------------------------------- rujukan
 const PROGRAMS = [
@@ -69,7 +68,6 @@ function authSet(user) { sessionStorage.setItem(AUTH_KEY, JSON.stringify(user));
 function authClear() { sessionStorage.removeItem(AUTH_KEY); }
 
 function showLogin() {
-  const isLight = document.body.classList.contains("light");
   app.innerHTML = `
     <div class="login-page">
       <div class="login-card">
@@ -112,23 +110,6 @@ function showLogin() {
       setTimeout(() => err.classList.remove("show"), 3000);
     }
   });
-}
-
-// ---------------------------------------------------------------- THEME
-function themeInit() {
-  const saved = localStorage.getItem(THEME_KEY);
-  if (saved === "light") document.body.classList.add("light");
-}
-function themeToggle() {
-  document.body.classList.toggle("light");
-  localStorage.setItem(THEME_KEY, document.body.classList.contains("light") ? "light" : "dark");
-  // Re-render just the sidebar footer toggle without full re-render
-  const tglTrack = $(".tgl-track");
-  if (tglTrack) {
-    // The body class already toggles visual; just update label text
-    const lbl = $(".tgl-label");
-    if (lbl) lbl.textContent = document.body.classList.contains("light") ? "Mod Terang" : "Mod Gelap";
-  }
 }
 
 // Seeded random so the dummy data is the same every time it is generated
@@ -265,7 +246,6 @@ function render() {
   if (!authGet()) { showLogin(); return; }
 
   const sess = authGet();
-  const isLight = document.body.classList.contains("light");
   const title = Object.fromEntries(NAV.map(([v, l]) => [v, l]))[ui.view];
   app.innerHTML = `
   <div class="layout">
@@ -292,11 +272,6 @@ function render() {
         <div style="font-size:.75rem;color:var(--muted);margin-bottom:6px">
           👤 <strong>${esc(sess.username)}</strong> · ${esc(sess.role)}
         </div>
-        <button class="theme-toggle" id="themeToggle">
-          <span style="flex:1;text-align:left" class="tgl-label">${isLight ? "Mod Terang" : "Mod Gelap"}</span>
-          <span>${isLight ? "☀️" : "🌙"}</span>
-          <span class="tgl-track"><span class="tgl-thumb"></span></span>
-        </button>
         <button class="logout-btn" data-act="logout">🚪 Log Keluar</button>
       </div>
     </aside>
@@ -311,18 +286,6 @@ function render() {
       ${VIEWS[ui.view]()}
     </main>
   </div>`;
-
-  // Theme toggle — no full re-render needed, just flip class + update labels
-  document.getElementById("themeToggle").addEventListener("click", () => {
-    document.body.classList.toggle("light");
-    localStorage.setItem(THEME_KEY, document.body.classList.contains("light") ? "light" : "dark");
-    const btn = document.getElementById("themeToggle");
-    const lbl = btn.querySelector(".tgl-label");
-    const ico = btn.querySelector("span:nth-child(2)");
-    const isNowLight = document.body.classList.contains("light");
-    if (lbl) lbl.textContent = isNowLight ? "Mod Terang" : "Mod Gelap";
-    if (ico) ico.textContent = isNowLight ? "☀️" : "🌙";
-  });
 }
 
 function filtersHTML(withProg) {
@@ -341,14 +304,14 @@ function gaugeRing(value, target, color, size = 90) {
   const tDash = (Math.min(100, target) / 100) * circ;
   const rot = -90;
   return `<svg width="${size}" height="${size}" viewBox="0 0 90 90">
-    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="8"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--line)" stroke-width="8"/>
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="8"
       stroke-dasharray="${dash} ${circ}" stroke-dashoffset="0"
       transform="rotate(${rot} ${cx} ${cy})" stroke-linecap="round"/>
-    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1"
-      stroke-dasharray="2 ${circ - 2}" stroke-dashoffset="${-(tDash - 1)}"
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--ink)" stroke-width="10"
+      stroke-dasharray="1.5 ${circ - 1.5}" stroke-dashoffset="${-(tDash - 0.75)}"
       transform="rotate(${rot} ${cx} ${cy})"/>
-    <text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="#fff" font-size="13" font-weight="800" font-family="Segoe UI,sans-serif">${value != null ? value.toFixed(0) + "%" : "—"}</text>
+    <text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="var(--ink)" font-size="13" font-weight="800" font-family="Segoe UI,sans-serif">${value != null ? value.toFixed(0) + "%" : "—"}</text>
   </svg>`;
 }
 
@@ -366,10 +329,10 @@ function hbars(items, target) {
     </div>`;
   }).join("")}</div>
   <div class="legend">
-    <span><i style="background:linear-gradient(90deg,var(--c1),#6fa7fa)"></i>Capai</span>
-    <span><i style="background:linear-gradient(90deg,var(--warn),#fcd669)"></i>Hampir</span>
-    <span><i style="background:linear-gradient(90deg,var(--bad),#fb9191)"></i>Bawah sasaran</span>
-    <span><i style="background:rgba(255,255,255,.5);width:2px;border-radius:1px"></i>Sasaran ${target}%</span>
+    <span><i style="background:var(--c1)"></i>Capai</span>
+    <span><i style="background:var(--warn)"></i>Hampir</span>
+    <span><i style="background:var(--bad)"></i>Bawah sasaran</span>
+    <span><i style="background:var(--ink);width:2px;border-radius:1px"></i>Sasaran ${target}%</span>
   </div>`;
 }
 
@@ -378,7 +341,7 @@ function lineChart(series, labels, minY = 50) {
   const x = (i) => L + (i * (W - L - R)) / (labels.length - 1);
   const y = (v) => T + ((100 - v) * (H - T - B)) / (100 - minY);
   const grid = [minY, minY + (100 - minY) / 2, 100].map((g) =>
-    `<line x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}" stroke="rgba(255,255,255,.07)"/>
+    `<line x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}" stroke="var(--line)"/>
      <text x="${L - 6}" y="${y(g) + 4}" text-anchor="end" fill="var(--muted)">${g}%</text>`).join("");
   const xl = labels.map((l, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)">${l}</text>`).join("");
   const lines = series.map((s) => {
@@ -389,7 +352,7 @@ function lineChart(series, labels, minY = 50) {
     const areaPath = `M${firstX},${H - B} ` + s.values.map((v, i) => `L${x(i)},${y(Math.max(minY, v ?? minY))}`).join(" ") + ` L${lastX},${H - B} Z`;
     const dots = s.values.map((v, i) => `<circle cx="${x(i)}" cy="${y(Math.max(minY, v ?? minY))}" r="4" fill="${s.color}" stroke="var(--panel)" stroke-width="2"><title>${s.name} ${labels[i]}: ${fmtP(v)}</title></circle>`).join("");
     const tgt = s.target != null ? `<line x1="${L}" x2="${W - R}" y1="${y(s.target)}" y2="${y(s.target)}" stroke="${s.color}" stroke-dasharray="5 4" opacity=".45" stroke-width="1.5"/>` : "";
-    return `<defs><linearGradient id="${areaId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${s.color}" stop-opacity=".18"/><stop offset="100%" stop-color="${s.color}" stop-opacity="0"/></linearGradient></defs>
+    return `<defs><linearGradient id="${areaId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${s.color}" stop-opacity=".07"/><stop offset="100%" stop-color="${s.color}" stop-opacity="0"/></linearGradient></defs>
       ${tgt}<path d="${areaPath}" fill="url(#${areaId})"/>
       <polyline fill="none" stroke="${s.color}" stroke-width="2.5" points="${pts}" stroke-linejoin="round"/>${dots}`;
   }).join("");
@@ -411,112 +374,183 @@ function distList(obj, total, color = "var(--c1)") {
 }
 
 // ================================================================ VIEWS
+// ---- dashboard helpers
+const KPI_SHORT = { ge: "GE", gm: "GM", resp: "Respons", sepadan: "Sepadan", gaji: "Gaji > 2K", tempoh: "≤ 6 bln" };
+const stCls = (v, t) => (v == null ? "na" : v >= t ? "ok" : v >= t - 5 ? "mid" : "no");
+const KC_COLOR = { ok: "var(--good)", mid: "var(--warn)", no: "var(--bad)", na: "var(--muted)" };
+
+function sparkline(values, target, color) {
+  const W = 120, H = 40, p = 4;
+  const nums = values.filter((v) => v != null).concat(target);
+  const min = Math.min(...nums) - 2, max = Math.max(...nums) + 2;
+  const x = (i) => p + (i * (W - 2 * p)) / (values.length - 1);
+  const y = (v) => H - p - ((v - min) * (H - 2 * p)) / (max - min || 1);
+  const pts = values.map((v, i) => (v == null ? null : [x(i), y(v)])).filter(Boolean);
+  const last = pts[pts.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    <line x1="${p}" x2="${W - p}" y1="${y(target)}" y2="${y(target)}" style="stroke:var(--muted)" stroke-dasharray="3 3" stroke-width="1"/>
+    <polyline fill="none" style="stroke:${color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map((q) => q.join(",")).join(" ")}"/>
+    ${last ? `<circle cx="${last[0]}" cy="${last[1]}" r="3.4" style="fill:${color}"/>` : ""}
+  </svg>`;
+}
+
+function heroRing(achieved, total) {
+  const r = 44, c = 2 * Math.PI * r, f = total ? achieved / total : 0;
+  return `<svg width="112" height="112" viewBox="0 0 112 112" style="flex:none" role="img" aria-label="${achieved} daripada ${total} KPI dicapai">
+    <circle cx="56" cy="56" r="${r}" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="11"/>
+    <circle cx="56" cy="56" r="${r}" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 56 56)"/>
+    <text x="56" y="60" text-anchor="middle" fill="#fff" style="font-size:26px;font-weight:800">${achieved}/${total}</text>
+    <text x="56" y="77" text-anchor="middle" fill="#fff" opacity=".85" style="font-size:10px">KPI dicapai</text>
+  </svg>`;
+}
+
+function donutChart(parts, total) {
+  const r = 52, c = 2 * Math.PI * r;
+  let off = 0;
+  const segs = parts.map((pp) => {
+    const len = total ? (c * pp.v) / total : 0;
+    const s = `<circle cx="70" cy="70" r="${r}" fill="none" style="stroke:${pp.color}" stroke-width="18" stroke-dasharray="${Math.max(0, len - 1.5)} ${c}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"><title>${esc(pp.label)}: ${fmtN(pp.v)}</title></circle>`;
+    off += len;
+    return s;
+  }).join("");
+  return `<svg width="140" height="140" viewBox="0 0 140 140" style="flex:none" role="img" aria-label="Status pekerjaan">
+    <circle cx="70" cy="70" r="${r}" fill="none" style="stroke:var(--panel-2)" stroke-width="18"/>${segs}
+    <text x="70" y="69" text-anchor="middle" style="fill:var(--ink);font-size:20px;font-weight:800">${fmtN(total)}</text>
+    <text x="70" y="86" text-anchor="middle" style="fill:var(--muted);font-size:10px">responden</text>
+  </svg>`;
+}
+
 function vDashboard() {
+  const T = db.targets;
   const k = calc(filterRecs(ui.year, ui.prog));
   const prev = calc(filterRecs(ui.year - 1, ui.prog));
-  const T = db.targets;
-
-  // Gauge row for top KPIs
-  const gaugeColors = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c6)", "var(--c5)"];
-  const gauges = KPI_DEF.map((d, i) => {
-    const v = kpiVal(k, d.key);
-    return `<div class="gauge-wrap">
-      ${gaugeRing(v, T[d.key], gaugeColors[i])}
-      <div class="gauge-label">${d.name.replace(/\s*\(.*\)/, "")}</div>
-      <div>${statusPill(v, T[d.key])}</div>
-    </div>`;
-  }).join("");
-
-  // KPI tiles row
-  const tiles = KPI_DEF.map((d) => {
-    const v = kpiVal(k, d.key), pv = kpiVal(prev, d.key);
-    const delta = v != null && pv != null && prev.graduan ? v - pv : null;
-    const metClass = v != null ? (v >= T[d.key] ? "accent-green" : v >= T[d.key] - 5 ? "accent-yellow" : "") : "";
-    return `<div class="tile ${metClass}" title="${esc(d.formula)}">
-      <div class="tile-icon">${d.icon}</div>
-      <div class="k">${d.name}</div>
-      <div class="v">${fmtP(v)}</div>
-      <div class="meta">
-        <span>Sasaran ${T[d.key]}%${delta != null ? ` · <span class="delta ${delta >= 0 ? "up" : "down"}">${delta >= 0 ? "▲" : "▼"}${Math.abs(delta).toFixed(1)}</span>` : ""}</span>
-        ${statusPill(v, T[d.key])}
-      </div>
-    </div>`;
-  }).join("");
-
-  const perProg = PROGRAMS.map((p) => ({ p, k: calc(filterRecs(ui.year, p.code)) }));
+  const hasPrev = prev.graduan > 0;
   const trend = YEARS.map((y) => calc(filterRecs(y, ui.prog)));
-  const stackTotal = k.responden || 1;
-  const achieved = KPI_DEF.filter((d) => (kpiVal(k, d.key) ?? -1) >= T[d.key]).length;
-  const scoreVal = Math.round((achieved / KPI_DEF.length) * 100);
+  const perProg = PROGRAMS.map((p) => ({ p, k: calc(filterRecs(ui.year, p.code)) }));
+  const achieved = KPI_DEF.filter((d) => stCls(kpiVal(k, d.key), T[d.key]) === "ok");
+  const missed = KPI_DEF.filter((d) => stCls(kpiVal(k, d.key), T[d.key]) === "no");
+  const scope = ui.prog ? `${ui.prog} – ${progName(ui.prog)}` : "Semua program";
+  const headline = achieved.length === KPI_DEF.length ? "Semua KPI mencapai sasaran 🎉"
+    : missed.length === 0 ? "Hampir mencapai semua sasaran"
+    : missed.length === 1 ? "Kebanyakan KPI hampir mencapai sasaran"
+    : missed.length <= 3 ? "Beberapa KPI perlu perhatian"
+    : "KPI memerlukan tindakan segera";
+  const dPts = (a, b) => (a == null || b == null || !hasPrev) ? "" :
+    `<span class="delta ${a - b >= 0 ? "up" : "down"}">${a - b >= 0 ? "▲" : "▼"} ${Math.abs(a - b).toFixed(1)} mata</span> vs ${ui.year - 1}`;
+  const dNum = (a, b) => !hasPrev ? "" :
+    `<span class="delta ${a - b >= 0 ? "up" : "down"}">${a - b >= 0 ? "▲" : "▼"} ${fmtN(Math.abs(a - b))}</span> vs ${ui.year - 1}`;
+
+  // ---- KPI cards
+  const cards = KPI_DEF.map((d) => {
+    const v = kpiVal(k, d.key), pv = kpiVal(prev, d.key), t = T[d.key], cls = stCls(v, t);
+    const gap = v == null ? null : v - t;
+    return `<div class="kpi-card ${cls}" title="${esc(d.formula)}">
+      <div class="kpi-top"><div class="kpi-name"><span class="ic">${d.icon}</span>${d.name}</div>${statusPill(v, t)}</div>
+      <div class="kpi-mid">
+        <div><div class="kpi-val">${fmtP(v)}</div><div class="hint">${dPts(v, pv) || "&nbsp;"}</div></div>
+        ${sparkline(trend.map((tk) => kpiVal(tk, d.key)), t, KC_COLOR[cls])}
+      </div>
+      <div class="kbar"><div class="f" style="width:${Math.min(100, Math.max(0, v || 0))}%"></div><div class="t" style="left:calc(${t}% - 1px)" title="Sasaran ${t}%"></div></div>
+      <div class="kpi-foot"><span>Sasaran ${t}%</span><span>${gap == null ? "" : gap >= 0 ? `+${gap.toFixed(1)} atas sasaran` : `${Math.abs(gap).toFixed(1)} bawah sasaran`}</span></div>
+    </div>`;
+  }).join("");
+
+  // ---- Program heatmap (sorted by KPIs achieved, then GM)
+  const ranked = perProg.map((x) => ({ ...x, n: KPI_DEF.filter((d) => stCls(kpiVal(x.k, d.key), T[d.key]) === "ok").length }))
+    .sort((a, b) => b.n - a.n || (b.k.gm ?? 0) - (a.k.gm ?? 0));
+  const heat = `<div class="heat-wrap"><table class="heat">
+    <thead><tr><th>Program</th>${KPI_DEF.map((d) => `<th title="${esc(d.name)} – ${esc(d.formula)}">${KPI_SHORT[d.key]}<span>${T[d.key]}%</span></th>`).join("")}<th>Capai</th></tr></thead>
+    <tbody>${ranked.map(({ p, k: pk, n }) => `<tr class="${ui.prog === p.code ? "sel" : ""}">
+      <td class="prog" data-act="pickProg" data-code="${p.code}" title="${esc(p.name)} – klik untuk tapis"><b>${p.code}</b><small>${esc(p.jabatan)}</small></td>
+      ${KPI_DEF.map((d) => { const v = kpiVal(pk, d.key); return `<td class="cell ${stCls(v, T[d.key])}" title="${p.code} · ${esc(d.name)}: ${fmtP(v)}">${v == null ? "—" : v.toFixed(0)}</td>`; }).join("")}
+      <td class="score">${n}/${KPI_DEF.length}</td></tr>`).join("")}</tbody></table></div>
+    <div class="legend"><span><i style="background:var(--good-bg);border:1px solid var(--good)"></i>Capai</span><span><i style="background:var(--warn-bg);border:1px solid var(--warn)"></i>Hampir (≤ 5 mata)</span><span><i style="background:var(--bad-bg);border:1px solid var(--bad)"></i>Tidak capai</span><span>Klik program untuk tapis papan pemuka</span></div>`;
+
+  // ---- Highlights
+  const withData = perProg.filter((x) => x.k.gm != null);
+  const byGm = [...withData].sort((a, b) => b.k.gm - a.k.gm);
+  const deltas = hasPrev ? KPI_DEF.map((d) => ({ d, v: (kpiVal(k, d.key) ?? 0) - (kpiVal(prev, d.key) ?? 0) })).sort((a, b) => b.v - a.v) : [];
+  const belowGm = withData.filter((x) => x.k.gm < T.gm);
+  const hl = [];
+  if (byGm.length) hl.push({ i: "🏆", t: `GM tertinggi: ${byGm[0].p.code} (${fmtP(byGm[0].k.gm)})`, s: byGm[0].p.name });
+  if (byGm.length > 1) { const w = byGm[byGm.length - 1]; hl.push({ i: "🔻", t: `GM terendah: ${w.p.code} (${fmtP(w.k.gm)})`, s: w.k.gm < T.gm ? `${(T.gm - w.k.gm).toFixed(1)} mata di bawah sasaran ${T.gm}%` : "masih mencapai sasaran" }); }
+  if (deltas.length && deltas[0].v > 0) hl.push({ i: "📈", t: `Peningkatan terbesar: ${deltas[0].d.name}`, s: `naik ${deltas[0].v.toFixed(1)} mata berbanding ${ui.year - 1}` });
+  if (deltas.length && deltas[deltas.length - 1].v < 0) { const w = deltas[deltas.length - 1]; hl.push({ i: "📉", t: `Penurunan terbesar: ${w.d.name}`, s: `turun ${Math.abs(w.v).toFixed(1)} mata berbanding ${ui.year - 1}` }); }
+  if (!ui.prog) hl.push({ i: "🎯", t: belowGm.length ? `${belowGm.length} program di bawah sasaran GM` : "Semua program capai sasaran GM", s: belowGm.length ? belowGm.map((x) => x.p.code).join(", ") : `sasaran ${T.gm}%` });
+
+  const parts = STATUS.map((s, i) => ({ label: s, v: k.status[s], color: STATUS_COLOR[i] }));
 
   return `
-    <div class="notice">⚠️ Semua angka adalah <b>data dummy</b> untuk demonstrasi — bukan data SKPG sebenar.</div>
-
-    <div class="stat-tiles">
-      <div class="stat-tile"><div class="k">Jumlah Graduan</div><div class="v">${fmtN(k.graduan)}</div></div>
-      <div class="stat-tile"><div class="k">Responden</div><div class="v">${fmtN(k.responden)}</div></div>
-      <div class="stat-tile"><div class="k">Bekerja</div><div class="v" style="color:var(--good)">${fmtN(k.bekerja)}</div></div>
-      <div class="stat-tile"><div class="k">Belum Bekerja</div><div class="v" style="color:var(--bad)">${fmtN(k.status["Belum Bekerja"])}</div></div>
-      <div class="stat-tile"><div class="k">KPI Dicapai</div><div class="v" style="color:var(--c3)">${achieved} / ${KPI_DEF.length}</div></div>
-      <div class="stat-tile"><div class="k">Skor Keseluruhan</div><div class="v" style="color:${scoreVal >= 80 ? "var(--good)" : scoreVal >= 50 ? "var(--warn)" : "var(--bad)"}">${scoreVal}%</div></div>
+    <div class="hero">
+      <div class="hero-score">
+        ${heroRing(achieved.length, KPI_DEF.length)}
+        <div>
+          <h2>Kohort ${ui.year} · ${esc(scope)}</h2>
+          <div class="headline">${headline}</div>
+          <p>Kebolehpasaran ${fmtP(k.gm)} · Kadar bekerja ${fmtP(k.ge)} · Respons ${fmtP(k.resp)}</p>
+          <div class="chips">${missed.length ? missed.map((d) => `<span class="chip">⚠ ${esc(KPI_SHORT[d.key])} di bawah sasaran</span>`).join("") : `<span class="chip">✓ Tiada KPI jauh di bawah sasaran</span>`}</div>
+        </div>
+      </div>
+      <div class="hero-stats">
+        <div class="hstat"><div class="k"><i style="background:var(--c6)"></i>Jumlah graduan</div><div class="v">${fmtN(k.graduan)}</div><div class="d">${dNum(k.graduan, prev.graduan) || "&nbsp;"}</div></div>
+        <div class="hstat"><div class="k"><i style="background:var(--accent)"></i>Responden</div><div class="v">${fmtN(k.responden)}</div><div class="d">kadar respons ${fmtP(k.resp)}</div></div>
+        <div class="hstat"><div class="k"><i style="background:var(--good)"></i>Bekerja</div><div class="v" style="color:var(--good)">${fmtN(k.bekerja)}</div><div class="d">${fmtP(pct(k.bekerja, k.responden))} daripada responden</div></div>
+        <div class="hstat"><div class="k"><i style="background:var(--bad)"></i>Belum bekerja</div><div class="v" style="color:var(--bad)">${fmtN(k.status["Belum Bekerja"])}</div><div class="d">${fmtP(pct(k.status["Belum Bekerja"], k.responden))} daripada responden</div></div>
+      </div>
     </div>
 
-    <div class="section-title">Pencapaian KPI — Paparan Gauej</div>
-    <section class="panel">
-      <div class="gauge-grid">${gauges}</div>
-    </section>
+    <div class="section-title">Pencapaian KPI berbanding sasaran</div>
+    <div class="kpi-grid">${cards}</div>
 
-    <div class="section-title">Butiran KPI</div>
-    <section class="tiles">${tiles}</section>
-
-    <div class="section-title">Analisis Mengikut Program</div>
-    <div class="grid2">
+    <div class="section-title">Prestasi program</div>
+    <div class="grid-2-1">
       <section class="panel">
-        <h2>Kebolehpasaran (GM) mengikut program</h2>
-        <p class="sub">Kohort ${ui.year} · sasaran ${T.gm}%</p>
-        ${hbars(perProg.map(({ p, k }) => ({ label: p.code, title: p.name, value: k.gm })), T.gm)}
+        <div class="panel-head"><div><h2>Peta haba KPI mengikut program</h2><p class="sub" style="margin:2px 0 0">Kohort ${ui.year} · nilai dalam % · disusun ikut bilangan KPI dicapai</p></div>
+          ${ui.prog ? `<button class="btn ghost small" data-act="pickProg" data-code="${ui.prog}">✕ Buang tapisan ${ui.prog}</button>` : ""}</div>
+        ${heat}
       </section>
       <section class="panel">
-        <h2>Kadar Bekerja (GE) mengikut program</h2>
-        <p class="sub">Kohort ${ui.year} · sasaran ${T.ge}%</p>
-        ${hbars(perProg.map(({ p, k }) => ({ label: p.code, title: p.name, value: k.ge })), T.ge)}
+        <h2>Sorotan</h2>
+        <p class="sub">Penemuan utama kohort ${ui.year}</p>
+        <ul class="insights">${hl.map((h) => `<li><div class="ii">${h.i}</div><div><b>${esc(h.t)}</b><span>${esc(h.s)}</span></div></li>`).join("")}</ul>
       </section>
     </div>
 
-    <div class="section-title">Trend Masa</div>
-    <section class="panel">
-      <h2>Trend GE dan GM ${YEARS[0]}–${YEARS[YEARS.length - 1]}</h2>
-      <p class="sub">${ui.prog ? ui.prog + " – " + esc(progName(ui.prog)) : "Semua program"} · garis putus = sasaran</p>
-      ${lineChart([
-        { name: "GM %", color: "var(--c1)", values: trend.map((t) => t.gm), target: T.gm },
-        { name: "GE %", color: "var(--c2)", values: trend.map((t) => t.ge), target: T.ge },
-        { name: "Respons %", color: "var(--c3)", values: trend.map((t) => t.resp), target: T.resp },
-      ], YEARS, 55)}
-    </section>
-
-    <div class="section-title">Profil Graduan Bekerja</div>
-    <div class="grid3">
+    <div class="section-title">Trend & status pekerjaan</div>
+    <div class="grid-2-1">
+      <section class="panel">
+        <h2>Trend KPI utama ${YEARS[0]}–${YEARS[YEARS.length - 1]}</h2>
+        <p class="sub">${esc(scope)} · garis putus = sasaran</p>
+        ${lineChart([
+          { name: "GM %", color: "var(--c1)", values: trend.map((t) => t.gm), target: T.gm },
+          { name: "GE %", color: "var(--c2)", values: trend.map((t) => t.ge), target: T.ge },
+          { name: "Respons %", color: "var(--c3)", values: trend.map((t) => t.resp), target: T.resp },
+        ], YEARS, 55)}
+      </section>
       <section class="panel">
         <h2>Status pekerjaan</h2>
-        <p class="sub">${fmtN(k.responden)} responden</p>
-        <div class="stack">${STATUS.map((s, i) => `<div title="${s}: ${k.status[s]}" style="flex:${k.status[s]};background:${STATUS_COLOR[i]}"></div>`).join("")}</div>
-        <div class="dist">${STATUS.map((s, i) => `<div class="dist-row">
-          <span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${STATUS_COLOR[i]};margin-right:6px;vertical-align:middle"></i>${s}</span>
-          <span style="text-align:right;color:var(--text2)">${fmtN(k.status[s])}</span>
-          <span class="hint" style="text-align:right">${fmtP(pct(k.status[s], k.responden))}</span>
-        </div>`).join("")}</div>
+        <p class="sub">Kohort ${ui.year} · ${fmtN(k.responden)} responden</p>
+        <div class="donut-row">
+          ${donutChart(parts, k.responden)}
+          <div class="donut-legend">${parts.map((pp) => `<div><span><i style="background:${pp.color}"></i>${pp.label}</span><span class="n">${fmtN(pp.v)}</span><span class="p">${fmtP(pct(pp.v, k.responden))}</span></div>`).join("")}</div>
+        </div>
       </section>
+    </div>
+
+    <div class="section-title">Profil graduan bekerja</div>
+    <div class="grid2">
       <section class="panel">
         <h2>Julat gaji</h2>
-        <p class="sub">Graduan bekerja (${fmtN(k.bekerja)})</p>
-        ${distList(k.gaji, k.bekerja, "var(--c2)")}
+        <p class="sub">${fmtN(k.bekerja)} graduan bekerja · ${fmtP(k.gajiKpi)} bergaji melebihi RM2,000</p>
+        ${distList(k.gaji, k.bekerja, "var(--c1)")}
       </section>
       <section class="panel">
         <h2>Sektor pekerjaan</h2>
-        <p class="sub">Graduan bekerja (${fmtN(k.bekerja)})</p>
-        ${distList(k.sektor, k.bekerja, "var(--c3)")}
+        <p class="sub">${fmtN(k.bekerja)} graduan bekerja</p>
+        ${distList(k.sektor, k.bekerja, "var(--c2)")}
       </section>
-    </div>`;
+    </div>
+    <p class="hint" style="margin-top:14px">⚠ Semua angka adalah data dummy untuk demonstrasi – bukan data SKPG sebenar.</p>`;
 }
 
 // ================================================================ AI ANALYSIS
@@ -674,7 +708,7 @@ function vAnalisis() {
           <td><span style="margin-right:6px">${d.icon}</span>${d.name}</td>
           <td class="num">${T[d.key]}%</td>
           <td class="num" style="color:var(--muted)">${fmtP(pv)}</td>
-          <td class="num" style="font-weight:700;color:#fff">${fmtP(v)}</td>
+          <td class="num" style="font-weight:700;color:var(--ink)">${fmtP(v)}</td>
           <td class="num">${delta != null ? `<span class="${delta >= 0 ? "trend-up" : "trend-down"}">${delta >= 0 ? "▲" : "▼"} ${Math.abs(delta).toFixed(1)}</span>` : "—"}</td>
           <td>${statusPill(v, T[d.key])}</td>
         </tr>`).join("")}</tbody>
@@ -970,6 +1004,7 @@ function downloadCsv(name, rows) {
 const actions = {
   nav: (d) => { ui.view = d.view; ui.editing = null; render(); window.scrollTo(0, 0); },
   page: (d) => { ui.page += +d.d; render(); },
+  pickProg: (d) => { ui.prog = ui.prog === d.code ? "" : d.code; ui.page = 1; render(); },
   newRecord: () => { ui.editing = "new"; render(); window.scrollTo(0, 0); },
   editRecord: (d) => { ui.editing = d.id; render(); window.scrollTo(0, 0); },
   cancelEdit: () => { ui.editing = null; render(); },
@@ -1052,6 +1087,521 @@ app.addEventListener("input", (e) => {
   if (el && inputs[el.dataset.input]) inputs[el.dataset.input](el);
 });
 
-// Initialise theme before first render so there's no flash
-themeInit();
 render();
+
+// =====================================================================
+//  AI CHATBOX ENGINE
+//  Answers natural-language questions about KPI data in real-time.
+// =====================================================================
+
+(function initAIChat() {
+  // ---- DOM refs ----
+  const fab       = document.getElementById("ai-chat-fab");
+  const panel     = document.getElementById("ai-chat-panel");
+  const closeBtn  = document.getElementById("ai-chat-close");
+  const body      = document.getElementById("ai-chat-body");
+  const form      = document.getElementById("ai-chat-form");
+  const input     = document.getElementById("ai-chat-input");
+  const suggsEl   = document.getElementById("ai-chat-suggestions");
+  const unread    = document.getElementById("ai-chat-unread");
+
+  let isOpen = false;
+  let welcomed = false;
+
+  function openChat() {
+    isOpen = true;
+    panel.classList.add("open");
+    fab.classList.add("hidden");
+    unread.style.display = "none";
+    if (!welcomed) { welcomed = true; showWelcome(); }
+    setTimeout(() => input.focus(), 120);
+  }
+  function closeChat() {
+    isOpen = false;
+    panel.classList.remove("open");
+    fab.classList.remove("hidden");
+  }
+
+  fab.addEventListener("click", openChat);
+  closeBtn.addEventListener("click", closeChat);
+
+  // ---- Message rendering ----
+  function appendMsg(role, html, typing = false) {
+    const wrap = document.createElement("div");
+    wrap.className = "ai-msg ai-msg-" + role + (typing ? " ai-msg-typing" : "");
+    if (role === "bot") {
+      wrap.innerHTML = `<div class="ai-msg-avatar">🤖</div><div class="ai-msg-bubble">${html}</div>`;
+    } else {
+      wrap.innerHTML = `<div class="ai-msg-bubble">${html}</div>`;
+    }
+    body.appendChild(wrap);
+    body.scrollTop = body.scrollHeight;
+    return wrap;
+  }
+
+  function showTyping() {
+    return appendMsg("bot", `<span class="ai-typing-dots"><span></span><span></span><span></span></span>`, true);
+  }
+
+  function removeTyping(el) { if (el && el.parentNode) el.parentNode.removeChild(el); }
+
+  // ---- Suggested questions ----
+  const SUGGESTIONS = [
+    "Berikan ringkasan KPI tahun ini",
+    "Program mana paling lemah?",
+    "Trend GE 3 tahun lepas",
+    "Bagaimana kadar respons SKPG?",
+    "Perbandingan semua program",
+    "Cadangan untuk tingkatkan KPI",
+    "Pecahkan data mengikut sektor",
+    "Siapa graduan bergaji > RM2,000?",
+  ];
+
+  function renderSuggestions(list) {
+    suggsEl.innerHTML = list.map(s =>
+      `<button class="ai-sugg-btn" type="button">${s}</button>`
+    ).join("");
+  }
+
+  suggsEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".ai-sugg-btn");
+    if (btn) { input.value = btn.textContent; handleSend(); }
+  });
+
+  // ---- Welcome message ----
+  function showWelcome() {
+    const k = calc(filterRecs(ui.year, ui.prog));
+    const T = db.targets;
+    const achieved = KPI_DEF.filter(d => (kpiVal(k, d.key) ?? 0) >= T[d.key]).length;
+    appendMsg("bot",
+      `Hai! Saya <strong>Pembantu AI KPI SKPG</strong>. 👋<br><br>
+       Saya boleh menjawab soalan tentang data graduan, KPI, program, trend, dan memberikan analisis mendalam.<br><br>
+       <strong>Status semasa:</strong> Tahun <strong>${ui.year}</strong> — <strong>${achieved}/${KPI_DEF.length}</strong> KPI mencapai sasaran.
+       <br><br>Cuba tanya saya sesuatu! ⬇️`
+    );
+    renderSuggestions(SUGGESTIONS.slice(0, 6));
+  }
+
+  // ---- Main send handler ----
+  form.addEventListener("submit", (e) => { e.preventDefault(); handleSend(); });
+
+  function handleSend() {
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = "";
+    suggsEl.innerHTML = "";
+    appendMsg("user", escChat(q));
+    const typingEl = showTyping();
+    setTimeout(() => {
+      removeTyping(typingEl);
+      const reply = answerQuestion(q);
+      appendMsg("bot", reply.html);
+      if (reply.suggs && reply.suggs.length) renderSuggestions(reply.suggs);
+    }, 480 + Math.random() * 320);
+  }
+
+  function escChat(s) {
+    return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+
+  // ---- ANSWER ENGINE ----
+  function answerQuestion(q) {
+    const ql = q.toLowerCase();
+
+    // ---- Helper: build full multi-year snapshot ----
+    function snap(year, prog) {
+      return calc(filterRecs(year, prog || ui.prog));
+    }
+
+    const k  = snap(ui.year);
+    const T  = db.targets;
+
+    // ---- KPI value helper ----
+    function fmt(v)  { return fmtP(v); }
+
+    // ---- Score helper ----
+    function scoreOf(ks) {
+      let s = 0;
+      KPI_DEF.forEach(d => {
+        const v = kpiVal(ks, d.key);
+        if (v == null) return;
+        if (v >= T[d.key]) s += 100 / KPI_DEF.length;
+        else if (v >= T[d.key] - 5) s += 50 / KPI_DEF.length;
+      });
+      return Math.round(s);
+    }
+
+    // ---- Pill HTML ----
+    function pill(v, t) {
+      if (v == null) return `<span class="ai-cpill na">Tiada data</span>`;
+      if (v >= t)    return `<span class="ai-cpill ok">✓ Capai</span>`;
+      if (v >= t-5)  return `<span class="ai-cpill mid">≈ Hampir</span>`;
+      return `<span class="ai-cpill no">✗ Tidak capai</span>`;
+    }
+
+    // ---- KPI Table HTML ----
+    function kpiTableHTML(ks, year, prog) {
+      return `<table class="ai-ctable">
+        <thead><tr><th>KPI</th><th>Nilai</th><th>Sasaran</th><th>Status</th></tr></thead>
+        <tbody>${KPI_DEF.map(d => {
+          const v = kpiVal(ks, d.key);
+          return `<tr>
+            <td>${d.icon} ${d.name}</td>
+            <td style="font-weight:700">${fmt(v)}</td>
+            <td style="color:var(--muted)">${T[d.key]}%</td>
+            <td>${pill(v, T[d.key])}</td>
+          </tr>`;
+        }).join("")}</tbody>
+      </table>`;
+    }
+
+    // ---- INTENT: summary / ringkasan ----
+    if (/ringkasan|summary|keseluruhan|overview|semua kpi|status kpi|kpi sekarang|prestasi/i.test(q)) {
+      const sc = scoreOf(k);
+      const lbl = sc >= 80 ? "Cemerlang 🏆" : sc >= 60 ? "Baik 👍" : sc >= 40 ? "Sederhana ⚠️" : "Memerlukan Perhatian 🔴";
+      const achieved = KPI_DEF.filter(d => (kpiVal(k,d.key)??0) >= T[d.key]).length;
+      return {
+        html: `<strong>Ringkasan KPI ${ui.year}${ui.prog ? " – "+ui.prog : ""}</strong><br>
+               Skor keseluruhan: <strong>${sc}/100 — ${lbl}</strong><br>
+               KPI dicapai: <strong>${achieved}/${KPI_DEF.length}</strong><br><br>
+               ${kpiTableHTML(k, ui.year, ui.prog)}<br>
+               Graduan: <strong>${fmtN(k.graduan)}</strong> &nbsp;|&nbsp; Responden: <strong>${fmtN(k.responden)}</strong>`,
+        suggs: ["Trend GE 3 tahun lepas", "Program mana paling lemah?", "Cadangan tindakan strategik"]
+      };
+    }
+
+    // ---- INTENT: trend / tahun-tahun ----
+    if (/trend|tahun lepas|tahun lalu|perubahan|meningkat|menurun|3 tahun|multi.?year|year.?over.?year/i.test(q)) {
+      const rows = YEARS.map(y => {
+        const ky = snap(y);
+        return { y, ky };
+      }).filter(r => r.ky.graduan > 0);
+
+      const kpiKey = /ge\b|bekerja/i.test(q) ? "ge"
+                   : /gm\b|kebolehpasaran/i.test(q) ? "gm"
+                   : /resp|respon/i.test(q) ? "resp"
+                   : /sepadan/i.test(q) ? "sepadan"
+                   : /gaji/i.test(q) ? "gaji"
+                   : /tempoh/i.test(q) ? "tempoh"
+                   : null;
+
+      if (kpiKey) {
+        const def = KPI_DEF.find(d => d.key === kpiKey);
+        const trendRows = rows.map(({y, ky}) => {
+          const v = kpiVal(ky, kpiKey);
+          return `<tr><td>${y}</td><td style="font-weight:700">${fmt(v)}</td><td>${pill(v, T[kpiKey])}</td></tr>`;
+        }).join("");
+        return {
+          html: `<strong>Trend ${def.name} (${rows[0].y}–${rows[rows.length-1].y})</strong><br>
+                 <table class="ai-ctable"><thead><tr><th>Tahun</th><th>Nilai</th><th>Status</th></tr></thead>
+                 <tbody>${trendRows}</tbody></table>`,
+          suggs: ["Trend GE 3 tahun lepas", "Trend GM sepanjang tahun", "Perbandingan semua program"]
+        };
+      }
+
+      // Show all KPIs trend
+      const header = `<tr><th>KPI</th>${rows.map(r => `<th>${r.y}</th>`).join("")}</tr>`;
+      const tRows = KPI_DEF.map(d => {
+        const cells = rows.map(({ky}) => {
+          const v = kpiVal(ky, d.key);
+          return `<td style="text-align:center;font-weight:700">${fmt(v)}</td>`;
+        }).join("");
+        return `<tr><td>${d.icon} ${d.name}</td>${cells}</tr>`;
+      }).join("");
+      return {
+        html: `<strong>Trend KPI (${rows[0].y}–${rows[rows.length-1].y})</strong>
+               <table class="ai-ctable"><thead>${header}</thead><tbody>${tRows}</tbody></table>`,
+        suggs: ["Program mana paling lemah?", "Ringkasan KPI tahun ini"]
+      };
+    }
+
+    // ---- INTENT: program comparison ----
+    if (/program|jabatan|perbandingan program|comparison|compare/i.test(q)) {
+      const perProg = PROGRAMS.map(p => ({
+        p,
+        k: calc(filterRecs(ui.year, p.code))
+      })).filter(x => x.k.responden > 0)
+        .sort((a, b) => (b.k.gm ?? 0) - (a.k.gm ?? 0));
+
+      if (perProg.length === 0) {
+        return { html: "Tiada data program untuk tahun ini.", suggs: [] };
+      }
+
+      const rows = perProg.map(({p, k: pk}) => {
+        const sc = scoreOf(pk);
+        return `<tr>
+          <td><strong>${p.code}</strong><br><small>${p.name}</small></td>
+          <td style="text-align:center;font-weight:700">${fmt(pk.ge)}</td>
+          <td style="text-align:center;font-weight:700">${fmt(pk.gm)}</td>
+          <td style="text-align:center;font-weight:700">${fmt(pk.resp)}</td>
+          <td style="text-align:center;font-weight:700;color:var(--accent)">${sc}/100</td>
+        </tr>`;
+      }).join("");
+
+      return {
+        html: `<strong>Perbandingan Semua Program (${ui.year})</strong>
+               <table class="ai-ctable">
+                 <thead><tr><th>Program</th><th>GE</th><th>GM</th><th>Respons</th><th>Skor</th></tr></thead>
+                 <tbody>${rows}</tbody>
+               </table>
+               <small style="margin-top:8px;display:block">Disusun mengikut GM tertinggi ke terendah.</small>`,
+        suggs: ["Program mana paling lemah?", "Program mana paling baik?", "Cadangan tindakan strategik"]
+      };
+    }
+
+    // ---- INTENT: weakest / worst program ----
+    if (/lemah|teruk|rendah|terendah|worst|below.?target|bawah sasaran/i.test(q)) {
+      const perProg = PROGRAMS.map(p => ({
+        p, k: calc(filterRecs(ui.year, p.code))
+      })).filter(x => x.k.responden > 0).sort((a, b) => (a.k.gm ?? 0) - (b.k.gm ?? 0));
+
+      if (!perProg.length) return { html: "Tiada data program.", suggs: [] };
+      const worst = perProg[0];
+      const failedKpi = KPI_DEF.filter(d => {
+        const v = kpiVal(worst.k, d.key);
+        return v != null && v < T[d.key];
+      });
+      return {
+        html: `<strong>Program Paling Lemah: ${worst.p.code} – ${worst.p.name}</strong><br>
+               GM: <strong>${fmt(worst.k.gm)}</strong> (sasaran: ${T.gm}%)<br>
+               GE: <strong>${fmt(worst.k.ge)}</strong> (sasaran: ${T.ge}%)<br><br>
+               KPI tidak capai sasaran:<br>${failedKpi.length
+                 ? failedKpi.map(d => `• ${d.icon} ${d.name}: <strong>${fmt(kpiVal(worst.k, d.key))}</strong> (sasaran ${T[d.key]}%)`).join("<br>")
+                 : "✓ Semua KPI dicapai"
+               }<br><br>
+               💡 <em>Cadangan: Perlu intervensi segera — klinik kerjaya, program mentor-mentee, dan pemantauan suku tahun.</em>`,
+        suggs: ["Program mana paling baik?", "Perbandingan semua program", "Cadangan tindakan strategik"]
+      };
+    }
+
+    // ---- INTENT: best program ----
+    if (/baik|terbaik|best|tertinggi|cemerlang|top/i.test(q)) {
+      const perProg = PROGRAMS.map(p => ({
+        p, k: calc(filterRecs(ui.year, p.code))
+      })).filter(x => x.k.responden > 0).sort((a, b) => (b.k.gm ?? 0) - (a.k.gm ?? 0));
+
+      if (!perProg.length) return { html: "Tiada data program.", suggs: [] };
+      const best = perProg[0];
+      return {
+        html: `<strong>Program Terbaik: ${best.p.code} – ${best.p.name}</strong><br>
+               Jabatan: ${best.p.jabatan}<br>
+               GM: <strong>${fmt(best.k.gm)}</strong> | GE: <strong>${fmt(best.k.ge)}</strong><br>
+               Gaji &gt; RM2k: <strong>${fmt(best.k.gajiKpi)}</strong> | Sepadan: <strong>${fmt(best.k.sepadan)}</strong><br><br>
+               🏆 <em>Amalan terbaik program ini harus dikongsi dengan program lain.</em>`,
+        suggs: ["Program mana paling lemah?", "Perbandingan semua program"]
+      };
+    }
+
+    // ---- INTENT: response rate ----
+    if (/respons|response rate|kadar respons|skpg response|jawab soal/i.test(q)) {
+      const gap = T.resp - (k.resp ?? 0);
+      const status = (k.resp ?? 0) >= T.resp ? "✅ Mencapai sasaran" : gap > 10 ? "🔴 Jauh di bawah sasaran" : "⚠️ Hampir sasaran";
+      return {
+        html: `<strong>Kadar Respons SKPG (${ui.year})</strong><br>
+               Nilai semasa: <strong>${fmt(k.resp)}</strong><br>
+               Sasaran: <strong>${T.resp}%</strong><br>
+               Status: ${status}<br>
+               Graduan: ${fmtN(k.graduan)} | Responden: ${fmtN(k.responden)}<br><br>
+               ${(k.resp ?? 0) < T.resp
+                 ? `💡 <em>Cadangan: Laksanakan kempen hebahan awal, peringatan automatik e-mel/WhatsApp, dan sesi galakan semasa konvokesyen.</em>`
+                 : `✅ <em>Kadar respons baik — teruskan strategi semasa.</em>`}`,
+        suggs: ["Ringkasan KPI tahun ini", "Cadangan tindakan strategik"]
+      };
+    }
+
+    // ---- INTENT: salary / gaji ----
+    if (/gaji|salary|rm2|rm 2|pendapatan|income/i.test(q)) {
+      const distr = Object.entries(k.gaji).map(([g, n]) => {
+        const pct2 = k.bekerja ? ((n / k.bekerja) * 100).toFixed(1) : "—";
+        return `<tr><td>${g}</td><td style="text-align:right;font-weight:700">${fmtN(n)}</td><td style="text-align:right">${pct2}%</td></tr>`;
+      }).join("");
+      const gap = T.gaji - (k.gajiKpi ?? 0);
+      return {
+        html: `<strong>Analisis Gaji Graduan (${ui.year})</strong><br>
+               Gaji &gt; RM2,000: <strong>${fmt(k.gajiKpi)}</strong> (sasaran: ${T.gaji}%)<br>
+               ${(k.gajiKpi ?? 0) >= T.gaji ? "✅ Mencapai sasaran" : `⚠️ ${gap.toFixed(1)} mata di bawah sasaran`}<br><br>
+               Taburan Gaji:<br>
+               <table class="ai-ctable">
+                 <thead><tr><th>Julat Gaji</th><th style="text-align:right">Bilangan</th><th style="text-align:right">%</th></tr></thead>
+                 <tbody>${distr}</tbody>
+               </table>`,
+        suggs: ["Pecahkan data mengikut sektor", "Ringkasan KPI tahun ini"]
+      };
+    }
+
+    // ---- INTENT: sector breakdown ----
+    if (/sektor|sector|industri|swasta|kerajaan|glc|bekerja sendiri/i.test(q)) {
+      const rows = Object.entries(k.sektor).map(([s, n]) => {
+        const p2 = k.bekerja ? ((n / k.bekerja) * 100).toFixed(1) : "—";
+        return `<tr><td>${s}</td><td style="text-align:right;font-weight:700">${fmtN(n)}</td><td style="text-align:right">${p2}%</td></tr>`;
+      }).join("");
+      return {
+        html: `<strong>Pecahan Sektor Pekerjaan (${ui.year})</strong><br>
+               Jumlah bekerja: <strong>${fmtN(k.bekerja)}</strong><br><br>
+               <table class="ai-ctable">
+                 <thead><tr><th>Sektor</th><th style="text-align:right">Bilangan</th><th style="text-align:right">%</th></tr></thead>
+                 <tbody>${rows}</tbody>
+               </table>`,
+        suggs: ["Siapa graduan bergaji > RM2,000?", "Ringkasan KPI tahun ini"]
+      };
+    }
+
+    // ---- INTENT: employment match / sepadan ----
+    if (/sepadan|bidang|field.?match|relevant|relevan|kerjaya/i.test(q)) {
+      const gap = T.sepadan - (k.sepadan ?? 0);
+      return {
+        html: `<strong>Kerja Sepadan Bidang (${ui.year})</strong><br>
+               Nilai semasa: <strong>${fmt(k.sepadan)}</strong><br>
+               Sasaran: <strong>${T.sepadan}%</strong><br>
+               Status: ${pill(k.sepadan, T.sepadan)}<br>
+               ${(k.sepadan ?? 0) < T.sepadan
+                 ? `⚠️ ${gap.toFixed(1)} mata di bawah sasaran.<br><br>💡 <em>Semak kurikulum bersama industri setiap 2 tahun dan perbanyak latihan industri.</em>`
+                 : `✅ Graduan bekerja dalam bidang pengajian mereka — program akademik relevan!`}`,
+        suggs: ["Pecahkan data mengikut sektor", "Program mana paling lemah?"]
+      };
+    }
+
+    // ---- INTENT: employment speed / tempoh ----
+    if (/tempoh|6 bulan|cepat|laju|speed|masa dapat kerja/i.test(q)) {
+      return {
+        html: `<strong>Masa Mendapat Pekerjaan (≤ 6 Bulan) — ${ui.year}</strong><br>
+               Nilai semasa: <strong>${fmt(k.tempoh)}</strong><br>
+               Sasaran: <strong>${T.tempoh}%</strong><br>
+               Status: ${pill(k.tempoh, T.tempoh)}<br><br>
+               ${(k.tempoh ?? 0) >= T.tempoh
+                 ? "⚡ Graduan berdaya saing — majoriti mendapat pekerjaan dalam 6 bulan."
+                 : "💡 <em>Pertingkatkan persediaan kerjaya: resume workshop, mock interview, dan fairs industri.</em>"}`,
+        suggs: ["Trend GE 3 tahun lepas", "Ringkasan KPI tahun ini"]
+      };
+    }
+
+    // ---- INTENT: GE / employment rate ----
+    if (/\bge\b|kadar bekerja|employment rate|kadar pekerjaan|bekerja/i.test(q)) {
+      const prevK = snap(ui.year - 1);
+      const delta = k.ge != null && prevK.graduan ? k.ge - (prevK.ge ?? 0) : null;
+      return {
+        html: `<strong>Kadar Bekerja GE (${ui.year})</strong><br>
+               Nilai semasa: <strong>${fmt(k.ge)}</strong><br>
+               Tahun lepas: <strong>${fmt(prevK.ge)}</strong><br>
+               Perubahan: ${delta != null ? `<strong style="color:${delta>=0?"var(--good)":"var(--bad)"}">${delta>=0?"▲":"▼"} ${Math.abs(delta).toFixed(1)} mata</strong>` : "—"}<br>
+               Sasaran: <strong>${T.ge}%</strong><br>
+               Status: ${pill(k.ge, T.ge)}`,
+        suggs: ["Trend GE 3 tahun lepas", "Perbandingan semua program", "Ringkasan KPI tahun ini"]
+      };
+    }
+
+    // ---- INTENT: GM / marketability ----
+    if (/\bgm\b|kebolehpasaran|marketab|graduability/i.test(q)) {
+      const prevK = snap(ui.year - 1);
+      const delta = k.gm != null && prevK.graduan ? k.gm - (prevK.gm ?? 0) : null;
+      return {
+        html: `<strong>Kebolehpasaran GM (${ui.year})</strong><br>
+               Nilai semasa: <strong>${fmt(k.gm)}</strong><br>
+               Tahun lepas: <strong>${fmt(prevK.gm)}</strong><br>
+               Perubahan: ${delta != null ? `<strong style="color:${delta>=0?"var(--good)":"var(--bad)"}">${delta>=0?"▲":"▼"} ${Math.abs(delta).toFixed(1)} mata</strong>` : "—"}<br>
+               Sasaran: <strong>${T.gm}%</strong><br>
+               Status: ${pill(k.gm, T.gm)}`,
+        suggs: ["Trend GM sepanjang tahun", "Program mana paling lemah?"]
+      };
+    }
+
+    // ---- INTENT: recommendations / cadangan ----
+    if (/cadangan|recommendation|tindakan|strategi|improve|tingkat|naik/i.test(q)) {
+      const { recs } = aiAnalysis();
+      return {
+        html: `<strong>Cadangan Tindakan Strategik (${ui.year})</strong><br><br>` +
+          recs.map((r, i) => {
+            const impColor = r.impact === "high" ? "var(--bad)" : r.impact === "med" ? "var(--warn)" : "var(--good)";
+            return `<div style="margin-bottom:10px;padding:10px 12px;background:var(--panel-2);border-radius:10px;border:1px solid var(--line)">
+              <strong>${i+1}. ${r.title}</strong><br>
+              <span style="font-size:12.5px;color:var(--text2)">${r.body}</span><br>
+              <span style="font-size:11.5px;color:${impColor};font-weight:700;margin-top:4px;display:inline-block">⚡ ${r.label}</span>
+            </div>`;
+          }).join(""),
+        suggs: ["Program mana paling lemah?", "Ringkasan KPI tahun ini"]
+      };
+    }
+
+    // ---- INTENT: specific program lookup by code ----
+    const progMatch = PROGRAMS.find(p => ql.includes(p.code.toLowerCase()) || ql.includes(p.name.toLowerCase()));
+    if (progMatch) {
+      const pk = calc(filterRecs(ui.year, progMatch.code));
+      if (pk.graduan === 0) {
+        return { html: `Tiada data untuk program <strong>${progMatch.code}</strong> pada tahun ${ui.year}.`, suggs: [] };
+      }
+      const sc = scoreOf(pk);
+      return {
+        html: `<strong>${progMatch.code} — ${progMatch.name}</strong><br>
+               Jabatan: ${progMatch.jabatan}<br>
+               Skor: <strong>${sc}/100</strong><br>
+               Graduan: ${fmtN(pk.graduan)} | Responden: ${fmtN(pk.responden)}<br><br>
+               ${kpiTableHTML(pk, ui.year, progMatch.code)}`,
+        suggs: ["Perbandingan semua program", "Program mana paling lemah?"]
+      };
+    }
+
+    // ---- INTENT: how many graduates / statistics ----
+    if (/berapa|jumlah|bilangan|graduan|how many|total/i.test(q)) {
+      return {
+        html: `<strong>Statistik Graduan (${ui.year})</strong><br>
+               Jumlah Graduan: <strong>${fmtN(k.graduan)}</strong><br>
+               Responden SKPG: <strong>${fmtN(k.responden)}</strong> (${fmt(k.resp)})<br>
+               Bekerja: <strong>${fmtN(k.bekerja)}</strong><br>
+               Belum Bekerja: <strong>${fmtN(k.status["Belum Bekerja"])}</strong><br>
+               Melanjutkan Pengajian: <strong>${fmtN(k.status["Melanjutkan Pengajian"])}</strong><br>
+               Menunggu Penempatan: <strong>${fmtN(k.status["Menunggu Penempatan"])}</strong>`,
+        suggs: ["Pecahkan data mengikut sektor", "Ringkasan KPI tahun ini"]
+      };
+    }
+
+    // ---- INTENT: targets / sasaran ----
+    if (/sasaran|target|kpi def|KPI formula|matlamat/i.test(q)) {
+      const rows = KPI_DEF.map(d =>
+        `<tr><td>${d.icon} ${d.name}</td><td style="text-align:right;font-weight:700">${T[d.key]}%</td><td style="color:var(--muted);font-size:12px">${d.formula}</td></tr>`
+      ).join("");
+      return {
+        html: `<strong>Sasaran KPI Semasa</strong><br>
+               <table class="ai-ctable">
+                 <thead><tr><th>KPI</th><th style="text-align:right">Sasaran</th><th>Formula</th></tr></thead>
+                 <tbody>${rows}</tbody>
+               </table>`,
+        suggs: ["Ringkasan KPI tahun ini", "Cadangan tindakan strategik"]
+      };
+    }
+
+    // ---- INTENT: help / boleh tanya apa ----
+    if (/tolong|help|apa boleh|soalan apa|tanya apa/i.test(q)) {
+      return {
+        html: `Saya boleh menjawab soalan seperti:<br><br>
+               📊 <strong>KPI & Status</strong><br>
+               • "Ringkasan KPI tahun ini"<br>• "Bagaimana kadar GE?"<br>• "Status GM 2026"<br><br>
+               📈 <strong>Trend & Perbandingan</strong><br>
+               • "Trend GE 3 tahun lepas"<br>• "Perbandingan semua program"<br><br>
+               🔍 <strong>Pecahan Data</strong><br>
+               • "Pecahkan data mengikut sektor"<br>• "Siapa graduan bergaji > RM2,000?"<br><br>
+               💡 <strong>Cadangan & Analisis</strong><br>
+               • "Cadangan untuk tingkatkan KPI"<br>• "Program mana paling lemah?"`,
+        suggs: SUGGESTIONS.slice(0, 6)
+      };
+    }
+
+    // ---- FALLBACK ----
+    return {
+      html: `Saya tidak pasti maksud soalan anda. Cuba tanya dengan lebih spesifik, contohnya:<br>
+             • "Ringkasan KPI tahun ini"<br>
+             • "Program mana paling lemah?"<br>
+             • "Trend GE 3 tahun lepas"<br>
+             • "Pecahkan data mengikut sektor"<br><br>
+             Atau klik salah satu soalan di bawah:`,
+      suggs: SUGGESTIONS.slice(0, 5)
+    };
+  }
+
+  // Show unread badge when first loaded (delayed to draw attention)
+  setTimeout(() => {
+    if (!isOpen) {
+      unread.style.display = "flex";
+    }
+  }, 2200);
+
+})();
