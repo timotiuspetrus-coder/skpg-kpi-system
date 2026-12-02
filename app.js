@@ -171,7 +171,61 @@ function generateDummy(seed = 2026) {
       }
     });
   });
-  return recs;
+  return backfillLokasi(recs);
+}
+
+// ---------------------------------------------------------------- LOKASI PEKERJAAN (dummy)
+// Where employed graduates work. Sarawak is split by division; other states shown as one point.
+// w = relative weight used to generate dummy locations.
+const LOKASI = [
+  { n: "Kuching", r: "Sarawak", lat: 1.553, lng: 110.359, w: 15 },
+  { n: "Miri", r: "Sarawak", lat: 4.399, lng: 113.991, w: 10 },
+  { n: "Bintulu", r: "Sarawak", lat: 3.171, lng: 113.042, w: 9 },
+  { n: "Sibu", r: "Sarawak", lat: 2.288, lng: 111.831, w: 9 },
+  { n: "Mukah", r: "Sarawak", lat: 2.898, lng: 112.091, w: 8 },
+  { n: "Samarahan", r: "Sarawak", lat: 1.400, lng: 110.560, w: 3 },
+  { n: "Sarikei", r: "Sarawak", lat: 2.126, lng: 111.517, w: 3 },
+  { n: "Kapit", r: "Sarawak", lat: 2.017, lng: 112.933, w: 2 },
+  { n: "Sri Aman", r: "Sarawak", lat: 1.237, lng: 111.462, w: 2 },
+  { n: "Betong", r: "Sarawak", lat: 1.416, lng: 111.530, w: 1.5 },
+  { n: "Serian", r: "Sarawak", lat: 1.100, lng: 110.420, w: 1.5 },
+  { n: "Limbang", r: "Sarawak", lat: 4.750, lng: 115.008, w: 1.5 },
+  { n: "Sabah", r: "Sabah & Labuan", lat: 5.978, lng: 116.075, w: 3 },
+  { n: "Labuan", r: "Sabah & Labuan", lat: 5.280, lng: 115.240, w: 1 },
+  { n: "Selangor", r: "Semenanjung", lat: 3.073, lng: 101.518, w: 8 },
+  { n: "Kuala Lumpur", r: "Semenanjung", lat: 3.139, lng: 101.687, w: 7 },
+  { n: "Johor", r: "Semenanjung", lat: 1.492, lng: 103.741, w: 4 },
+  { n: "Pulau Pinang", r: "Semenanjung", lat: 5.414, lng: 100.329, w: 2 },
+  { n: "Perak", r: "Semenanjung", lat: 4.598, lng: 101.090, w: 1.5 },
+  { n: "Putrajaya", r: "Semenanjung", lat: 2.926, lng: 101.696, w: 1 },
+  { n: "Negeri Sembilan", r: "Semenanjung", lat: 2.726, lng: 101.938, w: 1 },
+  { n: "Melaka", r: "Semenanjung", lat: 2.189, lng: 102.250, w: 1 },
+  { n: "Pahang", r: "Semenanjung", lat: 3.808, lng: 103.326, w: 1 },
+  { n: "Kedah", r: "Semenanjung", lat: 6.121, lng: 100.369, w: 0.8 },
+  { n: "Terengganu", r: "Semenanjung", lat: 5.329, lng: 103.137, w: 0.5 },
+  { n: "Kelantan", r: "Semenanjung", lat: 6.125, lng: 102.238, w: 0.5 },
+  { n: "Perlis", r: "Semenanjung", lat: 6.440, lng: 100.198, w: 0.2 },
+  { n: "Singapura", r: "Luar Negara", lat: 1.352, lng: 103.820, w: 2 },
+  { n: "Brunei", r: "Luar Negara", lat: 4.903, lng: 114.940, w: 2 },
+];
+const REGIONS = ["Sarawak", "Semenanjung", "Sabah & Labuan", "Luar Negara"];
+const REGION_COLOR = { "Sarawak": "#4f46e5", "Semenanjung": "#0d9488", "Sabah & Labuan": "#f59e0b", "Luar Negara": "#e11d48" };
+const LOKASI_W = LOKASI.reduce((a, l) => a + l.w, 0);
+const lokasiInfo = (name) => LOKASI.find((l) => l.n === name);
+
+// Location is derived from the record id with its own seed, so adding it does not change any other dummy value.
+function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function dummyLokasi(id) {
+  let x = rng(hashStr(id))() * LOKASI_W;
+  for (const l of LOKASI) { x -= l.w; if (x <= 0) return l.n; }
+  return LOKASI[0].n;
+}
+function backfillLokasi(records) {
+  records.forEach((rec) => {
+    if (rec.status === "Bekerja" && !rec.lokasi) rec.lokasi = dummyLokasi(rec.id);
+    if (rec.status !== "Bekerja") rec.lokasi = "";
+  });
+  return records;
 }
 
 // ---------------------------------------------------------------- store
@@ -179,7 +233,7 @@ let db = load();
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (s && Array.isArray(s.records)) return s;
+    if (s && Array.isArray(s.records)) { backfillLokasi(s.records); return s; }
   } catch (e) { /* ignore */ }
   return { records: generateDummy(), targets: { ...DEFAULT_TARGETS }, institusi: "Politeknik Contoh (Data Dummy)" };
 }
@@ -187,7 +241,8 @@ function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
 
 // ---------------------------------------------------------------- KPI engine
 function calc(records) {
-  const k = { graduan: records.length, responden: 0, status: {}, sektor: {}, gaji: {}, lanjut: {} };
+  const k = { graduan: records.length, responden: 0, status: {}, sektor: {}, gaji: {}, lanjut: {}, lokasi: {} };
+  LOKASI.forEach((l) => (k.lokasi[l.n] = 0));
   STATUS.forEach((s) => (k.status[s] = 0));
   SEKTOR.forEach((s) => (k.sektor[s] = 0));
   GAJI.forEach((s) => (k.gaji[s] = 0));
@@ -200,6 +255,7 @@ function calc(records) {
     if (r.status === "Bekerja") {
       if (k.sektor[r.sektor] !== undefined) k.sektor[r.sektor]++;
       if (k.gaji[r.gaji] !== undefined) k.gaji[r.gaji]++;
+      if (k.lokasi[r.lokasi] !== undefined) k.lokasi[r.lokasi]++;
       if (r.sepadan === "Ya") sepadan++;
       if (r.gaji === GAJI[2] || r.gaji === GAJI[3]) gaji2k++;
       if (r.tempoh === "≤ 6 bulan") tempoh6++;
@@ -286,6 +342,8 @@ function render() {
       ${VIEWS[ui.view]()}
     </main>
   </div>`;
+  if (ui.view === "dashboard") initLokasiMap();
+  else if (lokasiMap) { lokasiMap.remove(); lokasiMap = null; }
 }
 
 function filtersHTML(withProg) {
@@ -420,6 +478,69 @@ function donutChart(parts, total) {
   </svg>`;
 }
 
+// ---- Lokasi pekerjaan: map + breakdown
+let lokasiMap = null;
+let mapPoints = [];
+
+function lokasiSection(k, scope) {
+  const total = k.bekerja || 0;
+  mapPoints = LOKASI.map((l) => ({ ...l, v: k.lokasi[l.n] || 0, p: pct(k.lokasi[l.n] || 0, total) })).filter((d) => d.v > 0);
+  const byRegion = REGIONS.map((rg) => ({ rg, v: mapPoints.filter((d) => d.r === rg).reduce((a, d) => a + d.v, 0) }));
+  const top = [...mapPoints].sort((a, b) => b.v - a.v).slice(0, 8);
+  const maxTop = Math.max(1, ...top.map((d) => d.v));
+  const sarawak = byRegion[0];
+  return `
+    <div class="section-title">Lokasi pekerjaan graduan</div>
+    <div class="grid-2-1">
+      <section class="panel">
+        <h2>Peta lokasi pekerjaan</h2>
+        <p class="sub">Kohort ${ui.year} · ${esc(scope)} · saiz bulatan = bilangan graduan bekerja · halakan tetikus pada bulatan untuk butiran</p>
+        <div id="lokasiMap" class="map-box" role="img" aria-label="Peta lokasi pekerjaan graduan"></div>
+        <div class="legend">${REGIONS.map((rg) => `<span><i style="background:${REGION_COLOR[rg]};border-radius:50%"></i>${rg}</span>`).join("")}</div>
+      </section>
+      <section class="panel">
+        <h2>Taburan lokasi</h2>
+        <p class="sub">${fmtN(total)} graduan bekerja</p>
+        <div class="kekal">
+          <div class="big" style="color:${REGION_COLOR.Sarawak}">${fmtP(pct(sarawak.v, total))}</div>
+          <div><b>kekal bekerja di Sarawak</b><span>${fmtN(sarawak.v)} daripada ${fmtN(total)} graduan</span></div>
+        </div>
+        <div class="region-bar">${byRegion.map((x) => `<div style="flex:${x.v};background:${REGION_COLOR[x.rg]}" title="${x.rg}: ${fmtN(x.v)}"></div>`).join("")}</div>
+        <div class="region-list">${byRegion.map((x) => `<div><span><i style="background:${REGION_COLOR[x.rg]}"></i>${x.rg}</span><b>${fmtN(x.v)}</b><span class="p">${fmtP(pct(x.v, total))}</span></div>`).join("")}</div>
+        <div class="top-title">Lokasi teratas</div>
+        <div class="dist">${top.map((d) => `<div class="dist-row">
+          <div><div>${esc(d.n)}${d.r === "Sarawak" ? "" : ` <span class="hint">· ${esc(d.r)}</span>`}</div><div class="bar-mini" style="width:${(d.v / maxTop) * 100}%;background:${REGION_COLOR[d.r]}"></div></div>
+          <span class="num" style="text-align:right;color:var(--text2)">${fmtN(d.v)}</span>
+          <span class="hint" style="text-align:right">${fmtP(d.p)}</span></div>`).join("") || `<p class="empty">Tiada graduan bekerja.</p>`}</div>
+      </section>
+    </div>`;
+}
+
+function initLokasiMap() {
+  if (lokasiMap) { lokasiMap.remove(); lokasiMap = null; }
+  const el = document.getElementById("lokasiMap");
+  if (!el) return;
+  if (typeof L === "undefined") {
+    el.innerHTML = `<div class="map-off">🗺️ Peta memerlukan sambungan internet.<br><span>Taburan lokasi di sebelah masih tepat.</span></div>`;
+    return;
+  }
+  lokasiMap = L.map(el, { scrollWheelZoom: false, zoomSnap: 0.25, attributionControl: true });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: 12, minZoom: 4,
+  }).addTo(lokasiMap);
+  lokasiMap.fitBounds([[0.6, 99.8], [7.2, 119.4]], { padding: [10, 10] });
+  const max = Math.max(1, ...mapPoints.map((d) => d.v));
+  // biggest first so small bubbles stay clickable on top
+  [...mapPoints].sort((a, b) => b.v - a.v).forEach((d) => {
+    L.circleMarker([d.lat, d.lng], {
+      radius: 4 + 13 * Math.sqrt(d.v / max), color: "#ffffff", weight: 1.5,
+      fillColor: REGION_COLOR[d.r], fillOpacity: 0.72,
+    }).bindTooltip(`<b>${esc(d.n)}</b> <span style="color:#6b7591">· ${esc(d.r)}</span><br>${fmtN(d.v)} graduan · ${fmtP(d.p)}`, { direction: "top", offset: [0, -4] })
+      .addTo(lokasiMap);
+  });
+}
+
 function vDashboard() {
   const T = db.targets;
   const k = calc(filterRecs(ui.year, ui.prog));
@@ -550,6 +671,7 @@ function vDashboard() {
         ${distList(k.sektor, k.bekerja, "var(--c2)")}
       </section>
     </div>
+    ${lokasiSection(k, scope)}
     <p class="hint" style="margin-top:14px">⚠ Semua angka adalah data dummy untuk demonstrasi – bukan data SKPG sebenar.</p>`;
 }
 
@@ -804,7 +926,7 @@ function dataFiltered() {
 function editorHTML() {
   if (!ui.editing) return "";
   const r = ui.editing === "new"
-    ? { nama: "", noMatrik: "", jantina: "L", program: ui.prog || "DAT", tahun: ui.year, cgpa: 3.0, responded: true, status: "Bekerja", sektor: "Swasta", gaji: GAJI[1], sepadan: "Ya", tempoh: "≤ 6 bulan", lanjut: "" }
+    ? { nama: "", noMatrik: "", jantina: "L", program: ui.prog || "DAT", tahun: ui.year, cgpa: 3.0, responded: true, status: "Bekerja", sektor: "Swasta", gaji: GAJI[1], sepadan: "Ya", tempoh: "≤ 6 bulan", lanjut: "", lokasi: "Mukah" }
     : db.records.find((x) => x.id === ui.editing);
   if (!r) return "";
   const sel = (name, opts, val, blank) => `<select name="${name}">${blank ? `<option value="">${blank}</option>` : ""}${opts.map((o) => `<option ${o === val ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
@@ -826,6 +948,7 @@ function editorHTML() {
           <label class="field">Julat gaji${sel("gaji", GAJI, r.gaji, "—")}</label>
           <label class="field">Sepadan bidang?${sel("sepadan", ["Ya", "Tidak"], r.sepadan, "—")}</label>
           <label class="field">Tempoh dapat kerja${sel("tempoh", ["≤ 6 bulan", "> 6 bulan"], r.tempoh, "—")}</label>
+          <label class="field">Lokasi pekerjaan<select name="lokasi"><option value="">—</option>${REGIONS.map((rg) => `<optgroup label="${rg}">${LOKASI.filter((l) => l.r === rg).map((l) => `<option ${l.n === r.lokasi ? "selected" : ""}>${esc(l.n)}</option>`).join("")}</optgroup>`).join("")}</select></label>
           <label class="field">Melanjutkan ke${sel("lanjut", LANJUT, r.lanjut, "—")}</label>
         </div>
         <div class="row"><button class="btn" type="submit">💾 Simpan</button><button class="btn ghost" type="button" data-act="cancelEdit">Batal</button></div>
@@ -1014,7 +1137,7 @@ const actions = {
     db.records = db.records.filter((x) => x.id !== d.id); save(); render(); toast("Rekod dipadam");
   },
   exportData: () => {
-    const cols = ["noMatrik", "nama", "jantina", "program", "tahun", "cgpa", "responded", "status", "sektor", "gaji", "sepadan", "tempoh", "lanjut"];
+    const cols = ["noMatrik", "nama", "jantina", "program", "tahun", "cgpa", "responded", "status", "sektor", "gaji", "sepadan", "tempoh", "lokasi", "lanjut"];
     downloadCsv(`SKPG_dummy_${ui.year}.csv`, [cols, ...dataFiltered().map((r) => cols.map((c) => (c === "responded" ? (r[c] ? "Ya" : "Tidak") : r[c])))]);
   },
   exportProgram: () => {
@@ -1040,10 +1163,10 @@ const forms = {
     const rec = {
       nama: g("nama").trim(), noMatrik: g("noMatrik").trim().toUpperCase(), jantina: g("jantina"), program: g("program"),
       tahun: +g("tahun"), cgpa: Math.min(4, Math.max(0, +g("cgpa") || 0)), responded: g("responded") === "Ya",
-      status: g("status"), sektor: g("sektor"), gaji: g("gaji"), sepadan: g("sepadan"), tempoh: g("tempoh"), lanjut: g("lanjut"),
+      status: g("status"), sektor: g("sektor"), gaji: g("gaji"), sepadan: g("sepadan"), tempoh: g("tempoh"), lanjut: g("lanjut"), lokasi: g("lokasi"),
     };
-    if (!rec.responded) Object.assign(rec, { status: "", sektor: "", gaji: "", sepadan: "", tempoh: "", lanjut: "" });
-    if (rec.status !== "Bekerja") Object.assign(rec, { sektor: "", gaji: "", sepadan: "", tempoh: "" });
+    if (!rec.responded) Object.assign(rec, { status: "", sektor: "", gaji: "", sepadan: "", tempoh: "", lanjut: "", lokasi: "" });
+    if (rec.status !== "Bekerja") Object.assign(rec, { sektor: "", gaji: "", sepadan: "", tempoh: "", lokasi: "" });
     if (rec.status !== "Melanjutkan Pengajian") rec.lanjut = "";
     if (rec.responded && !rec.status) { alert("Sila pilih status untuk graduan yang menjawab SKPG."); return; }
     if (ui.editing === "new") db.records.push({ id: "G" + Date.now(), ...rec });

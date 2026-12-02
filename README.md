@@ -24,6 +24,9 @@ Status: **Capai** (≥ target), **Hampir** (within 5 points), **Tidak capai**.
   - 6 KPI cards with value, change vs previous year, 5-year sparkline and target bar
   - KPI heatmap by program (click a program to filter the whole dashboard) plus auto highlights
   - GE/GM/response trend 2022–2026, employment status donut, salary range and employment sector
+  - **Lokasi pekerjaan map** – where employed graduates work (Sarawak by division, other states, Singapore/Brunei),
+    bubble size = number of graduates, with % staying in Sarawak, regional split and top locations.
+    Uses Leaflet + OpenStreetMap tiles (needs internet; the list still works offline). Locations are dummy data.
   - Filter by year and program.
 - **Analisis AI** – rule-based score, insights and recommended actions.
 - **Analisis Program** – employment status × program crosstab with GE/GM per program, all KPIs per program, CSV export.
